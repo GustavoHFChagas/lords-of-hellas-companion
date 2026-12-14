@@ -57,15 +57,27 @@ export function evaluateCompetitiveVictory(
       }
     }
 
+    const activatedOwnerId = activatedMonument
+      ? (state.regions[activatedMonument.regionId]?.ownerPlayerId ?? null)
+      : null;
+
     const controlsActivatedMonument =
+      kingOfKingsEnabled && activatedMonument !== null && activatedOwnerId === player.id;
+
+    // UP 3.2: se ninguém controlar a Região ao fim dos 3 tokens, vence quem ativou o Monumento!
+    const up32ActivatorTiebreakWin =
       kingOfKingsEnabled &&
+      state.ruleset === 'up-3.2' &&
       activatedMonument !== null &&
-      state.regions[activatedMonument.regionId]?.ownerPlayerId === player.id;
+      activatedMonument.activationTokensLeft <= 0 &&
+      activatedOwnerId === null &&
+      activatedMonument.activatedByPlayerId === player.id;
 
     const kingOfKingsWon =
-      controlsActivatedMonument &&
-      activatedMonument !== null &&
-      activatedMonument.activationTokensLeft <= 0;
+      (controlsActivatedMonument &&
+        activatedMonument !== null &&
+        activatedMonument.activationTokensLeft <= 0) ||
+      up32ActivatorTiebreakWin;
 
     let winCondition: PlayerVictoryProgress['winCondition'] = null;
     if (kingOfKingsWon) {

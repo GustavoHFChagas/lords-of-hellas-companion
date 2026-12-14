@@ -33,6 +33,7 @@ export interface DetailedHuntInput {
   readonly injuriesTakenThisHunt: number;
   readonly endedBySpecialOrRetreat: boolean;
   readonly ruleset: RulesetId;
+  readonly otherPlayerWoundsCount?: number;
 }
 
 export interface DetailedHuntResult {
@@ -186,8 +187,23 @@ export function evaluateDetailedHunt(input: DetailedHuntInput): DetailedHuntResu
           '+1 Monstro Abatido (conta para Vitória por 3 Monstros)',
           `Monster Artifact: ${monster.rewardArtifact}`,
           'Glory Token da Land onde ocorreu a Caçada',
+          ...(input.ruleset === 'up-3.2' && (input.otherPlayerWoundsCount ?? 0) >= 4
+            ? [
+                'UP 3.2: Outro jogador com 4+ Control Tokens neste Monstro leva a Bandeja (também conta p/ vitória de 3 Monstros; empate vai p/ jogador ativo)!',
+              ]
+            : []),
         ]
       : [];
+
+  // Regra UP 3.2: se todos os slots SEM recompensa estiverem cobertos após a Hunt, já entrega o Monster Artifact!
+  const allNonRewardSlotsCovered = monster.woundSlots
+    .filter((s) => s.reward === 'none')
+    .every((s) => priorSet.has(s.id) || newSet.has(s.id));
+  if (input.ruleset === 'up-3.2' && outcome !== 'slain' && allNonRewardSlotsCovered && newSet.size > 0) {
+    killRewards.push(
+      `UP 3.2 (Todos os Wounds comuns cobertos): você já conquista o Monster Artifact (${monster.rewardArtifact})!`,
+    );
+  }
 
   let woundRewardInstruction: string;
   if (unlockedSlotRewards.length === 0) {
@@ -207,6 +223,11 @@ export function evaluateDetailedHunt(input: DetailedHuntInput): DetailedHuntResu
   }
 
   const survivalNotes: string[] = [];
+  if (input.ruleset === 'up-3.2') {
+    survivalNotes.push(
+      'UP 3.2: Ordem invertida — Monstro ataca PRIMEIRO, Herói ataca depois! Marque os Wounds com seus Control Tokens.',
+    );
+  }
   if (outcome !== 'slain' && newSet.size > 0) {
     survivalNotes.push(
       `Os ${totalWoundsAfter}/${monster.woundsToKill} Ferimentos permanecem marcados na bandeja de ${monster.name}.`,

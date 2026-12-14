@@ -5,6 +5,7 @@ import type {
   SpecialActionId,
 } from '../../../models/competitive';
 import {
+  applyActivateMonument,
   applyAdjustMonumentPriests,
   applyAdvanceTempleTrack,
   applyBuildMonument,
@@ -25,6 +26,8 @@ import {
 import { HellasSvgMap, type MapActionHint } from './HellasSvgMap';
 import { BattleHuntPanel } from './BattleHuntPanel';
 import { CompendiumPanel } from './CompendiumPanel';
+import { Up32MarketPanel } from './Up32MarketPanel';
+import { Up32DiffPanel } from './Up32DiffPanel';
 import {
   HeroCrest,
   LohBattleIcon,
@@ -42,6 +45,8 @@ import {
   CheckCircle2,
   Dices,
   Download,
+  GitCompare,
+  Layers,
   Map as MapIcon,
   Redo2,
   Trophy,
@@ -62,7 +67,7 @@ interface CompetitiveTableProps {
   readonly onExitToHub: () => void;
 }
 
-type TableTab = 'table' | 'map' | 'combat' | 'compendium';
+type TableTab = 'table' | 'map' | 'combat' | 'compendium' | 'up32-decks' | 'up32-diff';
 
 const REGULAR_ACTIONS: readonly { id: RegularActionId; label: string }[] = [
   { id: 'use-artifacts', label: 'Use Artifacts' },
@@ -211,6 +216,17 @@ export function CompetitiveTable({
     setMonsterPhasePrompt(monumentId.toUpperCase());
     setPostBuildMonsterDie(null);
   };
+
+  const handleActivateMonumentClick = (monumentId: MonumentId) => {
+    const next = applyActivateMonument(state, monumentId);
+    onCommitState(next);
+    setMonsterPhasePrompt(monumentId.toUpperCase());
+    setPostBuildMonsterDie(null);
+  };
+
+  const isUp32 = state.ruleset === 'up-3.2';
+  const maxMonumentLevel = isUp32 ? 3 : 5;
+  const anyMonumentActivated = Object.values(state.monuments).some((m) => m.activated);
 
   const handleExport = () => {
     const json = exportMatchJson(state);
@@ -440,14 +456,20 @@ export function CompetitiveTable({
       </div>
 
       {/* Navegação interna */}
-      <nav className="grid grid-cols-4 gap-2">
+      <nav className={`grid gap-2 ${isUp32 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-4'}`}>
         {(
           [
-            { id: 'table', label: 'Mesa & Turno', icon: LohMonumentIcon },
-            { id: 'map', label: 'Mapa Real', icon: MapIcon },
-            { id: 'combat', label: 'Caçada/Batalha', icon: LohBattleIcon },
-            { id: 'compendium', label: 'FAQ/Regras', icon: BookOpen },
-          ] as const
+            { id: 'table' as const, label: 'Mesa & Turno', icon: LohMonumentIcon },
+            { id: 'map' as const, label: 'Mapa Real', icon: MapIcon },
+            { id: 'combat' as const, label: 'Caçada/Batalha', icon: LohBattleIcon },
+            ...(isUp32
+              ? [
+                  { id: 'up32-decks' as const, label: 'Decks UP 3.2', icon: Layers },
+                  { id: 'up32-diff' as const, label: 'Δ Diff UP 3.2', icon: GitCompare },
+                ]
+              : []),
+            { id: 'compendium' as const, label: 'FAQ/Regras', icon: BookOpen },
+          ]
         ).map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -514,11 +536,11 @@ export function CompetitiveTable({
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Ações Regulares & Especiais */}
             <div className="hellas-panel space-y-3 rounded-2xl p-4">
-              <h3 className="font-display text-sm font-bold text-[#F0CC7B]">
-                1. Regular Actions (Opcionais)
+              <h3 className="font-display text-lg font-bold uppercase text-[#F0CC7B]">
+                1. Regular Actions ({isUp32 ? 'Ordem Fixa Δ UP 3.2' : 'Opcionais'})
               </h3>
               <div className="grid grid-cols-2 gap-2">
-                {REGULAR_ACTIONS.map((a) => {
+                {REGULAR_ACTIONS.map((a, idx) => {
                   const done = state.regularActionsDone.includes(a.id);
                   return (
                     <button
@@ -531,7 +553,7 @@ export function CompetitiveTable({
                           : 'border-stone-700 bg-[#120e0c] text-stone-200 hover:border-[#D4A14A]/60'
                       }`}
                     >
-                      {done ? '✓ ' : ''}
+                      {done ? '✓ ' : isUp32 ? `${idx + 1}. ` : ''}
                       {a.label}
                     </button>
                   );
@@ -593,10 +615,14 @@ export function CompetitiveTable({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-display text-base font-bold uppercase text-orange-300">
-                        Fase dos Monstros — Pós Build {monsterPhasePrompt}
+                        {isUp32
+                          ? `UP 3.2 — Fase de Eventos Pós ${monsterPhasePrompt}`
+                          : `Fase dos Monstros — Pós Build ${monsterPhasePrompt}`}
                       </p>
                       <p className="text-[11px] text-stone-200">
-                        Role o Monster Die para cada Monstro ativo no mapa agora!
+                        {isUp32
+                          ? 'No UP 3.2 não se rola Monster Die: abra a aba Decks UP 3.2 para sacar 1 carta de Evento (PLACE + ACTIVATE) e renovar cartas face-up.'
+                          : 'Role o Monster Die para cada Monstro ativo no mapa agora!'}
                       </p>
                     </div>
                     <button
@@ -611,14 +637,25 @@ export function CompetitiveTable({
                     </button>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPostBuildMonsterDie(rollOfficialMonsterDie())}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-red-700 to-orange-600 px-3 text-xs font-bold text-white"
-                    >
-                      <Dices className="h-4 w-4" />
-                      Rolar Monster Die
-                    </button>
+                    {isUp32 ? (
+                      <button
+                        type="button"
+                        onClick={() => setTab('up32-decks')}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-cyan-500 px-3 text-xs font-bold text-[#0b0d10]"
+                      >
+                        <Layers className="h-4 w-4" />
+                        Abrir Decks UP 3.2 (Sacar Evento)
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPostBuildMonsterDie(rollOfficialMonsterDie())}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-red-700 to-orange-600 px-3 text-xs font-bold text-white"
+                      >
+                        <Dices className="h-4 w-4" />
+                        Rolar Monster Die
+                      </button>
+                    )}
                     {postBuildMonsterDie && (
                       <span className="rounded border border-orange-400/50 bg-black/55 px-2.5 py-1 text-xs text-orange-100">
                         <strong>{postBuildMonsterDie.label}:</strong>{' '}
@@ -632,6 +669,11 @@ export function CompetitiveTable({
               <div className="space-y-2.5">
                 {Object.values(state.monuments).map((mon) => {
                   const theme = MONUMENT_THEME[mon.id];
+                  const canActivateInUp32 =
+                    isUp32 &&
+                    !anyMonumentActivated &&
+                    mon.level >= maxMonumentLevel &&
+                    !mon.isMesseniaActive;
                   return (
                     <div
                       key={mon.id}
@@ -643,12 +685,13 @@ export function CompetitiveTable({
                         <div>
                           <p className="font-display text-base font-bold uppercase text-[#FAF2E1]">
                             <span className="mr-1.5">{theme.glyph}</span>
-                            {mon.id} · Nível {mon.level}/5
+                            {mon.id} · Nível {mon.level}/{maxMonumentLevel}
+                            {mon.isMesseniaActive ? ' (ATIVO EM MESSENIA)' : ''}
                           </p>
                           <p className="text-[11px] text-stone-300">
                             Região: {mon.regionId} · Priests: {mon.priestsPlaced}/2
                             {mon.activated
-                              ? ` · ★ ATIVADO (${mon.activationTokensLeft}t restantes)`
+                              ? ` · ★ KING OF KINGS (${mon.activationTokensLeft}t restantes)`
                               : ''}
                           </p>
                         </div>
@@ -671,14 +714,24 @@ export function CompetitiveTable({
                           >
                             +P
                           </button>
-                          <button
-                            type="button"
-                            disabled={mon.level >= 5}
-                            onClick={() => handleBuildMonumentClick(mon.id)}
-                            className="hellas-btn-gold min-h-[34px] rounded-lg px-2.5 text-xs font-bold disabled:opacity-35"
-                          >
-                            Build +1
-                          </button>
+                          {canActivateInUp32 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleActivateMonumentClick(mon.id)}
+                              className="min-h-[34px] rounded-lg border border-cyan-300 bg-cyan-400 px-2.5 text-xs font-bold text-[#0b0d10]"
+                            >
+                              Activate!
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={mon.level >= maxMonumentLevel}
+                              onClick={() => handleBuildMonumentClick(mon.id)}
+                              className="hellas-btn-gold min-h-[34px] rounded-lg px-2.5 text-xs font-bold disabled:opacity-35"
+                            >
+                              Build +1
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -810,6 +863,7 @@ export function CompetitiveTable({
           heroes={catalogs.heroes}
           monsters={catalogs.monsters}
           combatCards={catalogs.combatCards}
+          ruleset={state.ruleset}
           initialSubMode={combatInitialMode}
           initialHeroStrength={activePlayer?.strength}
           initialHeroInjuries={activePlayer?.injuries}
@@ -827,6 +881,12 @@ export function CompetitiveTable({
           }
         />
       )}
+
+      {/* ABA UP 3.2: DECKS & MERCADO DIGITAL */}
+      {tab === 'up32-decks' && <Up32MarketPanel state={state} onCommitState={onCommitState} />}
+
+      {/* ABA UP 3.2: DIFF VISUAL */}
+      {tab === 'up32-diff' && <Up32DiffPanel />}
 
       {/* ABA 4: COMPÊNDIO & FAQ */}
       {tab === 'compendium' && <CompendiumPanel />}

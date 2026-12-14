@@ -1,5 +1,6 @@
 import type { HeroId, MonumentId } from './entities';
 import type { ExpansionId, RulesetId } from './ruleset';
+import type { Up32MarketState } from './up32';
 
 export type PlayerColor = 'red' | 'blue' | 'yellow' | 'green' | 'purple' | 'orange';
 
@@ -69,11 +70,12 @@ export interface RegionBoardState {
 export interface MonumentBoardState {
   readonly id: MonumentId;
   readonly regionId: string;
-  readonly level: number; // 0..5
+  readonly level: number; // 0..5 (Oficial) ou 0..3 (UP 3.2)
   readonly priestsPlaced: number; // 0..2
   readonly activated: boolean;
   readonly activatedByPlayerId: string | null;
   readonly activationTokensLeft: number; // 3 -> 0 (King of Kings)
+  readonly isMesseniaActive?: boolean; // UP 3.2: já começa completo & ativo em Messenia
 }
 
 export interface ActiveMonsterState {
@@ -112,6 +114,7 @@ export interface CompetitiveMatchState {
   readonly blessingDraftPending: boolean;
   readonly setupChecklistDone: readonly string[];
   readonly eventLog: readonly string[];
+  readonly up32Market?: Up32MarketState | null;
 }
 
 export interface PlayerVictoryProgress {
@@ -153,6 +156,7 @@ export interface BattleSideBreakdown {
   readonly totalStrength: number;
   readonly totalCasualties: number;
   readonly casualtyLimitExceeded: boolean;
+  readonly cardLimitExceeded?: boolean;
   readonly notes: readonly string[];
 }
 
