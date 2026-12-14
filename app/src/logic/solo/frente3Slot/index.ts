@@ -1,0 +1,686 @@
+import type { HeroId } from '../../../models/entities';
+import type { RngPort } from '../../../models/rng';
+import type { RulesetId } from '../../../models/ruleset';
+import type {
+  AgonAction,
+  AgonArchonState,
+  AgonClashResult,
+  AgonDifficulty,
+  AgonDoctrineId,
+  AgonDoctrineSpec,
+  AgonDuelDecisionInput,
+  AgonDuelDecisionResult,
+  AgonHeroSignature,
+  AgonOracleCard,
+  AgonPosture,
+  AgonSpecialAction,
+  AgonState,
+} from '../../../models/agon';
+import type {
+  SoloDirectiveStep,
+  SoloMapOverlay,
+  SoloModePlugin,
+  SoloOutcome,
+} from '../../../models/soloPlugin';
+import { COMBAT_CARD_CATALOG } from '../../data/combatCards';
+
+const CARD_BY_ID = new Map(COMBAT_CARD_CATALOG.map((c) => [c.id, c]));
+
+/** Catálogo Completo das 18 Cartas do Oráculo de Guerra — AGÔN v0.1 */
+export const AGON_ORACLE_DECK: readonly AgonOracleCard[] = [
+  { number: 1, name: 'Falange Implacável', seal: 'ares', movement: 'OFENSIVA', posture: 'Fúria', olympusPulse: '—' },
+  { number: 2, name: 'Avanço de Bronze', seal: 'ares', movement: 'OFENSIVA', posture: 'Disciplinado', olympusPulse: 'Fortificar Grátis (1 Hoplite em Cidade controlada)' },
+  { number: 3, name: 'Cerco de Esparta', seal: 'ares', movement: 'EXPANSÃO', posture: 'Fúria', olympusPulse: '+1 Carta de Combate (se mão < 2)' },
+  { number: 4, name: 'Lança Relâmpago', seal: 'ares', movement: 'OPORTUNISMO', posture: 'Blefe', olympusPulse: '—' },
+  { number: 5, name: 'Hegemonia Helênica', seal: 'dominion', movement: 'EXPANSÃO', posture: 'Disciplinado', olympusPulse: '—' },
+  { number: 6, name: 'Muralhas de Aço', seal: 'dominion', movement: 'CONSOLIDAÇÃO', posture: 'Cauteloso', olympusPulse: 'Fortificar Grátis (1 Hoplite em Cidade controlada)' },
+  { number: 7, name: 'Marcha das Pólis', seal: 'dominion', movement: 'EXPANSÃO', posture: 'Disciplinado', olympusPulse: '+1 Carta de Combate (se mão < 2)' },
+  { number: 8, name: 'Guarnição Real', seal: 'dominion', movement: 'CONSOLIDAÇÃO', posture: 'Cauteloso', olympusPulse: '—' },
+  { number: 9, name: 'Sangue de Herói', seal: 'glory', movement: 'OPORTUNISMO', posture: 'Fúria', olympusPulse: '—' },
+  { number: 10, name: 'Caminho das Lendas', seal: 'glory', movement: 'OPORTUNISMO', posture: 'Disciplinado', olympusPulse: '+1 Carta de Combate (se mão < 2)' },
+  { number: 11, name: 'Sombra da Besta', seal: 'glory', movement: 'OFENSIVA', posture: 'Blefe', olympusPulse: 'Fúria Monstruosa (Monstro adjacente ao jogador faz Stomp/Move)' },
+  { number: 12, name: 'Oráculo Sagrado', seal: 'faith', movement: 'CONSOLIDAÇÃO', posture: 'Cauteloso', olympusPulse: 'Fervor (se tiver Priest e Monumento cheio, troca por +1 Atributo)' },
+  { number: 13, name: 'Procissão dos Templos', seal: 'faith', movement: 'EXPANSÃO', posture: 'Disciplinado', olympusPulse: '—' },
+  { number: 14, name: 'Bênção do Santuário', seal: 'faith', movement: 'CONSOLIDAÇÃO', posture: 'Cauteloso', olympusPulse: '+1 Carta de Combate (se mão < 2)' },
+  { number: 15, name: 'Engano de Odisseu', seal: 'guile', movement: 'OPORTUNISMO', posture: 'Blefe', olympusPulse: '+1 Carta de Combate (se mão < 2)' },
+  { number: 16, name: 'Finta Tática', seal: 'guile', movement: 'OFENSIVA', posture: 'Blefe', olympusPulse: 'Fortificar Grátis (1 Hoplite em Cidade controlada)' },
+  { number: 17, name: 'Desígnio dos Deuses', seal: 'olympus', movement: 'CONSOLIDAÇÃO', posture: 'Disciplinado', olympusPulse: 'Fervor (se tiver Priest e Monumento cheio, troca por +1 Atributo)' },
+  { number: 18, name: 'Vontade do Olimpo', seal: 'olympus', movement: 'OFENSIVA', posture: 'Fúria', olympusPulse: 'Fúria Monstruosa (Monstro adjacente ao jogador faz Stomp/Move)' },
+];
+
+/** 6 Doutrinas (4 Base + 2 Expansões) — Mapa Exato dos 6 Selos de Comando */
+export const AGON_DOCTRINES: readonly AgonDoctrineSpec[] = [
+  {
+    id: 'hegemon',
+    name: 'O Hegemon',
+    epithet: 'Espada de Atena',
+    primaryGoal: '2 Lands completas',
+    secondaryGoal: '5 Templos',
+    monumentOrder: 'Athena (Leadership) > Hermes (Speed) > Zeus (Strength)',
+    spatialTarget: 'Região que falta para completar a Land onde já controla mais Regiões (empate: Land menor, ex: Gray/Esparta).',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'March', fallback: 'Recruit' },
+      dominion: { primary: 'Recruit', fallback: 'March' },
+      glory: { primary: 'Usurp', fallback: 'Hunt' },
+      faith: { primary: 'Build Temple', fallback: 'Recruit' },
+      guile: { primary: 'Prepare', fallback: 'Usurp' },
+      olympus: { primary: 'Build Monument', fallback: 'March' },
+    },
+  },
+  {
+    id: 'cacador',
+    name: 'O Caçador',
+    epithet: 'Raio de Zeus',
+    primaryGoal: '3 Monstros abatidos',
+    secondaryGoal: '2 Lands',
+    monumentOrder: 'Zeus (Strength) > Hermes (Speed) > Athena (Leadership)',
+    spatialTarget: 'Herói busca Monstro com menos ferimentos restantes; Hoplites buscam Cidades/Santuários ou Glory.',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'Hunt', fallback: 'Prepare' },
+      dominion: { primary: 'Prepare', fallback: 'March' },
+      glory: { primary: 'Hunt', fallback: 'Usurp' },
+      faith: { primary: 'Build Temple', fallback: 'Hunt' },
+      guile: { primary: 'Usurp', fallback: 'Prepare' },
+      olympus: { primary: 'Build Monument', fallback: 'Hunt' },
+    },
+  },
+  {
+    id: 'hierofante',
+    name: 'O Hierofante',
+    epithet: 'Chama dos Templos',
+    primaryGoal: '5 Templos',
+    secondaryGoal: 'King of Kings',
+    monumentOrder: 'Hermes (Speed) > Athena (Leadership) > Zeus (Strength)',
+    spatialTarget: 'Região com Templo fora do controle → senão, Região com Shrine (priorizando Oráculo de Delfos / Phocis).',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'March', fallback: 'Build Temple' },
+      dominion: { primary: 'Build Temple', fallback: 'Recruit' },
+      glory: { primary: 'Usurp', fallback: 'Prepare' },
+      faith: { primary: 'Build Temple', fallback: 'Usurp' },
+      guile: { primary: 'Recruit', fallback: 'Prepare' },
+      olympus: { primary: 'Build Monument', fallback: 'Build Temple' },
+    },
+  },
+  {
+    id: 'arquiteto',
+    name: 'O Arquiteto',
+    epithet: 'Coroa do Olimpo',
+    primaryGoal: 'King of Kings (3 turnos)',
+    secondaryGoal: '5 Templos',
+    monumentOrder: 'Monumento MAIS ALTO (empate: Athena > Zeus > Hermes)',
+    spatialTarget: 'Região do Monumento mais alto → senão, Templos (gerar Priests) e Cidades vizinhas ao Monumento.',
+    buildMonumentMinUsed: 2,
+    sealMap: {
+      ares: { primary: 'March', fallback: 'Recruit' },
+      dominion: { primary: 'Recruit', fallback: 'Build Temple' },
+      glory: { primary: 'Prepare', fallback: 'Hunt' },
+      faith: { primary: 'Build Temple', fallback: 'Build Monument' },
+      guile: { primary: 'Build Monument', fallback: 'Usurp' },
+      olympus: { primary: 'Build Monument', fallback: 'Recruit' },
+    },
+  },
+  {
+    id: 'talassocrata',
+    name: 'O Talassocrata',
+    epithet: 'Tridente de Poseidon / Atlas',
+    primaryGoal: 'Atlas Overload / 2 Lands Costeiras',
+    secondaryGoal: '5 Templos',
+    monumentOrder: 'Poseidon/Atlas > Hermes > Athena',
+    spatialTarget: 'Portos padronizados e envio de Hoplites a Atlas para ataques anfíbios.',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'March', fallback: 'Recruit' },
+      dominion: { primary: 'Recruit', fallback: 'March' },
+      glory: { primary: 'Usurp', fallback: 'Prepare' },
+      faith: { primary: 'Build Temple', fallback: 'Recruit' },
+      guile: { primary: 'Prepare', fallback: 'March' },
+      olympus: { primary: 'Build Monument', fallback: 'Recruit' },
+    },
+  },
+  {
+    id: 'forjador',
+    name: 'O Forjador Sombrio',
+    epithet: 'Portões de Hades / Hefesto',
+    primaryGoal: '2 Lands + Controle do Submundo / Relíquias',
+    secondaryGoal: '3 Monstros',
+    monumentOrder: 'Hades/Hephaestus > Zeus > Athena',
+    spatialTarget: 'Portões de Hades abertos (Resurrection/Awakening) e coleta de Orichalkum.',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'March', fallback: 'Hunt' },
+      dominion: { primary: 'Prepare', fallback: 'Recruit' },
+      glory: { primary: 'Hunt', fallback: 'Usurp' },
+      faith: { primary: 'Build Temple', fallback: 'Prepare' },
+      guile: { primary: 'Usurp', fallback: 'March' },
+      olympus: { primary: 'Build Monument', fallback: 'Prepare' },
+    },
+  },
+];
+
+/** Assinaturas de 1 linha preservadas para os 9 Heróis */
+export const AGON_HERO_SIGNATURES: readonly AgonHeroSignature[] = [
+  { heroId: 'leonidas', heroName: 'Leonidas', naturalDoctrine: 'hegemon', startingBonus: '2 Combat Cards', aiSignatureRule: 'Em toda Batalha, cada Carta de Combate ganha +1 Força por CADA Casualty Symbol nela (nunca evita baixas se tiver Hoplites!).' },
+  { heroId: 'achilles', heroName: 'Achilles', naturalDoctrine: 'hegemon', startingBonus: 'Speed 2', aiSignatureRule: 'Acompanha sempre o maior exército em ataque/defesa e soma min(Speed, Strength) à Força naquela Batalha.' },
+  { heroId: 'heracles', heroName: 'Heracles', naturalDoctrine: 'cacador', startingBonus: 'Strength 2', aiSignatureRule: 'Troca Glory Token sobressalente por 1 Neutral Artifact no início do turno.' },
+  { heroId: 'perseus', heroName: 'Perseus', naturalDoctrine: 'cacador', startingBonus: '1 Glory Token', aiSignatureRule: 'Sempre que executa Prepare, teleporta instantaneamente para a Região Alvo do Herói (Monstro/Húbris/Usurp)!' },
+  { heroId: 'helena', heroName: 'Helena', naturalDoctrine: 'hierofante', startingBonus: '1 Neutral Artifact', aiSignatureRule: 'Guarda a Região mais valiosa controlada (Monumento > Templo > Cidade); inimigos não entram lá sem Herói!' },
+  { heroId: 'cleito', heroName: 'Cleito', naturalDoctrine: 'hierofante', startingBonus: '1 Priest', aiSignatureRule: 'Com 2+ Injuries no início da Fase de Movimento, cura 1 Injury em vez de mover o Herói.' },
+  { heroId: 'odysseus', heroName: 'Odysseus', naturalDoctrine: 'hegemon', startingBonus: 'Herói separado', aiSignatureRule: 'Reduz em -1 a População Neutra de Cidades/Esparta onde o Herói estiver (inclusive em Usurp).' },
+  { heroId: 'cassandra', heroName: 'Cassandra', naturalDoctrine: 'arquiteto', startingBonus: 'Controle inicial', aiSignatureRule: 'No Blessing Draft, olha 1 carta extra e escolhe a de maior afinidade com sua Doutrina.' },
+  { heroId: 'hector', heroName: 'Hector', naturalDoctrine: 'arquiteto', startingBonus: 'Leadership 2', aiSignatureRule: 'Prioriza Fortificar 1 Hoplite em Cidades/Esparta/Troy (+1 Força extra = +2 Cidade / +3 Esparta!).' },
+];
+
+function shufflePure<T>(items: readonly T[], rng: RngPort): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = rng.nextInt(0, i);
+    const tmp = arr[i];
+    const swap = arr[j];
+    if (tmp !== undefined && swap !== undefined) {
+      arr[i] = swap;
+      arr[j] = tmp;
+    }
+  }
+  return arr;
+}
+
+function drawRandomCombatCards(count: number, rng: RngPort): string[] {
+  const ids: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const idx = rng.nextInt(0, COMBAT_CARD_CATALOG.length - 1);
+    const c = COMBAT_CARD_CATALOG[idx];
+    if (c) ids.push(c.id);
+  }
+  return ids;
+}
+
+function appendLog(log: readonly string[], entry: string): readonly string[] {
+  return [entry, ...log].slice(0, 80);
+}
+
+/** Motor de Decisão de Duelo Carta-a-Carta (Mão Oculta Real + Postura + Baixas Reais + Leonidas) */
+export function decideArchonDuelCard(input: AgonDuelDecisionInput): AgonDuelDecisionResult {
+  if (
+    input.remainingHandCardIds.length === 0 ||
+    input.cardsPlayedSoFar >= input.maxCardsAllowed
+  ) {
+    return {
+      decision: 'pass',
+      cardId: null,
+      cardName: null,
+      addedStrength: 0,
+      addedCasualties: 0,
+      leonidasBonus: 0,
+      reason: 'Sem cartas restantes ou limite de cartas na Batalha atingido.',
+    };
+  }
+
+  const diff = input.archonCurrentStrength - input.playerCurrentStrength;
+  const isWinningNow = input.archonIsDefender ? diff >= 0 : diff > 0;
+
+  if (input.playerHasPassed && isWinningNow) {
+    return {
+      decision: 'pass',
+      cardId: null,
+      cardName: null,
+      addedStrength: 0,
+      addedCasualties: 0,
+      leonidasBonus: 0,
+      reason: 'Jogador já passou e o Arconte já lidera a Batalha.',
+    };
+  }
+
+  const tenacityBonus = input.difficulty === 'arconte' || input.difficulty === 'olimpiano' ? 1 : 0;
+  const postureMargin: Record<AgonPosture, number> = {
+    Cauteloso: 1 + tenacityBonus,
+    Disciplinado: 2 + tenacityBonus,
+    Fúria: 3 + tenacityBonus,
+    Blefe: 2,
+  };
+
+  if (input.posture === 'Blefe' && input.cardsPlayedSoFar >= 2) {
+    return {
+      decision: 'pass',
+      cardId: null,
+      cardName: null,
+      addedStrength: 0,
+      addedCasualties: 0,
+      leonidasBonus: 0,
+      reason: 'Postura BLEFE: limite de 2 cartas atingido — o Arconte passa!',
+    };
+  }
+
+  if (!input.playerHasPassed && diff >= postureMargin[input.posture]) {
+    return {
+      decision: 'pass',
+      cardId: null,
+      cardName: null,
+      addedStrength: 0,
+      addedCasualties: 0,
+      leonidasBonus: 0,
+      reason: `Margem da Postura ${input.posture} (+${postureMargin[input.posture]}) já alcançada.`,
+    };
+  }
+
+  const deficit = Math.max(0, -diff);
+  const maxPerCard =
+    input.posture === 'Cauteloso' ? 2 : input.posture === 'Disciplinado' ? 3 : 4;
+  if (deficit > input.remainingHandCardIds.length * maxPerCard && input.posture !== 'Fúria') {
+    return {
+      decision: 'pass',
+      cardId: null,
+      cardName: null,
+      addedStrength: 0,
+      addedCasualties: 0,
+      leonidasBonus: 0,
+      reason: `Anti-suicídio (${input.posture}): déficit de ${deficit} impossível de reverter.`,
+    };
+  }
+
+  // Checa a carta do topo da Mão Oculta (respeitando estritamente o limite de baixas <= Hoplites!)
+  const topCardId = input.remainingHandCardIds[0];
+  const card = topCardId ? CARD_BY_ID.get(topCardId) : undefined;
+  if (!card) {
+    return {
+      decision: 'pass',
+      cardId: null,
+      cardName: null,
+      addedStrength: 0,
+      addedCasualties: 0,
+      leonidasBonus: 0,
+      reason: 'Carta não encontrada.',
+    };
+  }
+
+  if (input.casualtiesPlayedSoFar + card.casualties > input.archonHoplites) {
+    return {
+      decision: 'pass',
+      cardId: null,
+      cardName: null,
+      addedStrength: 0,
+      addedCasualties: 0,
+      leonidasBonus: 0,
+      reason: `Carta do topo (${card.name}, ${card.casualties}☠) excederia os ${input.archonHoplites} Hoplites → devolve ao fundo e PASSA!`,
+    };
+  }
+
+  const leonidasBonus = input.archonHeroId === 'leonidas' ? card.casualties : 0;
+  return {
+    decision: 'play',
+    cardId: card.id,
+    cardName: card.name,
+    addedStrength: card.strength + leonidasBonus,
+    addedCasualties: card.casualties,
+    leonidasBonus,
+    reason:
+      leonidasBonus > 0
+        ? `Postura ${input.posture} joga ${card.name} (+${card.strength} base +${leonidasBonus} Leonidas, ${card.casualties}☠)!`
+        : `Postura ${input.posture} joga ${card.name} (+${card.strength} Força, ${card.casualties}☠).`,
+  };
+}
+
+/** Choque de Arcontes (10 segundos) — Arconte vs Arconte com 1 carta real de cada mão! */
+export function resolveArchonClash(
+  attacker: AgonArchonState,
+  defender: AgonArchonState,
+  attackerHoplites: number,
+  defenderHoplites: number,
+  defenderFortBonus: 0 | 1 | 2,
+): AgonClashResult {
+  const evalOne = (archon: AgonArchonState, hoplites: number) => {
+    const cid = archon.handCardIds[0];
+    const card = cid ? CARD_BY_ID.get(cid) : undefined;
+    if (!card) return { str: 0, cas: 0, label: 'sem carta' };
+    if (card.casualties > hoplites) {
+      return { str: 1, cas: 0, label: `${card.name} (excedeu baixas → +1)` };
+    }
+    const leo = archon.heroId === 'leonidas' ? card.casualties : 0;
+    return {
+      str: card.strength + leo,
+      cas: card.casualties,
+      label: `${card.name} (+${card.strength + leo}${leo > 0 ? ' Leo' : ''}, ${card.casualties}☠)`,
+    };
+  };
+
+  const aCard = evalOne(attacker, attackerHoplites);
+  const dCard = evalOne(defender, defenderHoplites);
+  const attackerTotal = attackerHoplites + aCard.str;
+  const defenderTotal = defenderHoplites + defenderFortBonus + dCard.str;
+  const attackerWins = attackerTotal > defenderTotal;
+
+  const bothPlayed = attacker.handCardIds.length > 0 && defender.handCardIds.length > 0;
+  const aBaseCas = bothPlayed ? Math.max(1, aCard.cas) : aCard.cas;
+  const dBaseCas = bothPlayed ? Math.max(1, dCard.cas) : dCard.cas;
+
+  const attackerLosses = Math.min(attackerHoplites, aBaseCas + (attackerWins ? 0 : 1));
+  const defenderLosses = Math.min(defenderHoplites, dBaseCas + (attackerWins ? 1 : 0));
+  const winnerName = attackerWins ? attacker.name : defender.name;
+
+  return {
+    attackerName: attacker.name,
+    defenderName: defender.name,
+    attackerTotal,
+    defenderTotal,
+    attackerLosses,
+    defenderLosses,
+    winnerName,
+    summary: `Choque de Arcontes: ${attacker.name} [${attackerTotal}: ${aCard.label}] vs ${defender.name} [${defenderTotal}: ${dCard.label}] → Vitória de ${winnerName}! Baixas: ${attacker.name} -${attackerLosses}H, ${defender.name} -${defenderLosses}H.`,
+  };
+}
+
+export interface AgonSetupConfig {
+  readonly sessionId?: string;
+  readonly difficulty?: AgonDifficulty;
+  readonly ruleset?: RulesetId;
+  readonly archons?: readonly {
+    readonly name: string;
+    readonly heroId: HeroId;
+    readonly doctrineId: AgonDoctrineId;
+  }[];
+}
+
+export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): AgonState {
+  const difficulty = config.difficulty ?? 'estrategos';
+  const ruleset = config.ruleset ?? 'official';
+  const extraCard = difficulty === 'arconte' || difficulty === 'olimpiano' ? 1 : 0;
+
+  const specs =
+    config.archons && config.archons.length > 0
+      ? config.archons
+      : [
+          { name: 'Arconte I (Hegemon)', heroId: 'leonidas' as HeroId, doctrineId: 'hegemon' as AgonDoctrineId },
+          { name: 'Arconte II (Caçador)', heroId: 'heracles' as HeroId, doctrineId: 'cacador' as AgonDoctrineId },
+        ];
+
+  const archons: AgonArchonState[] = specs.map((s, idx) => {
+    const startCards = (s.heroId === 'leonidas' && ruleset === 'official' ? 2 : 1) + extraCard;
+    return {
+      id: `archon-${idx + 1}`,
+      name: s.name,
+      heroId: s.heroId,
+      doctrineId: s.doctrineId,
+      usedActions: [],
+      handCardIds: drawRandomCombatCards(startCards, rng),
+      landsControlled: 0,
+      templesControlled: 0,
+      monstersSlain: 0,
+      injuries: 0,
+      lastCard: null,
+      lastResolvedAction: null,
+      lastActionWasFallback: false,
+    };
+  });
+
+  return {
+    sessionId: config.sessionId ?? 'agon-1',
+    difficulty,
+    ruleset,
+    roundNumber: 1,
+    activeArchonIndex: 0,
+    oracleDeck: shufflePure(AGON_ORACLE_DECK, rng),
+    oracleDiscard: [],
+    hubrisAlert: 'none',
+    hubrisRegionNote: '',
+    archons,
+    lastClashSummary: null,
+    eventLog: [
+      `AGÔN: A Guerra dos Arcontes iniciado (${archons.length} Arcontes · Dificuldade: ${difficulty.toUpperCase()} · Ruleset: ${ruleset.toUpperCase()}).`,
+    ],
+  };
+}
+
+export function reduceAgonState(
+  state: AgonState,
+  action: AgonAction,
+  rng: RngPort,
+): AgonState {
+  switch (action.type) {
+    case 'RUN_ARCHON_TURN': {
+      const archonIdx = state.archons.findIndex((a) => a.id === action.archonId);
+      const archon = state.archons[archonIdx];
+      if (!archon) return state;
+
+      let deck = [...state.oracleDeck];
+      let discard = [...state.oracleDiscard];
+      if (deck.length === 0 && discard.length > 0) {
+        deck = shufflePure(discard, rng);
+        discard = [];
+      }
+      const card = deck.shift();
+      if (!card) return state;
+      discard.push(card);
+
+      const doctrine = AGON_DOCTRINES.find((d) => d.id === archon.doctrineId) ?? AGON_DOCTRINES[0]!;
+      const mapping = doctrine.sealMap[card.seal];
+
+      let chosen: AgonSpecialAction;
+      let usedFallback = false;
+
+      const used = new Set(archon.usedActions);
+      const canBuildMonument = archon.usedActions.length >= doctrine.buildMonumentMinUsed;
+
+      if (mapping.primary === 'Build Monument') {
+        if (canBuildMonument) {
+          chosen = 'Build Monument';
+        } else if (!used.has(mapping.fallback)) {
+          chosen = mapping.fallback;
+          usedFallback = true;
+        } else {
+          chosen =
+            (['Recruit', 'Prepare', 'March', 'Build Temple'] as const).find((a) => !used.has(a)) ??
+            'Build Monument';
+          usedFallback = true;
+        }
+      } else if (!used.has(mapping.primary)) {
+        chosen = mapping.primary;
+      } else if (mapping.fallback !== 'Build Monument' && !used.has(mapping.fallback)) {
+        chosen = mapping.fallback;
+        usedFallback = true;
+      } else {
+        chosen = 'Build Monument';
+        usedFallback = true;
+      }
+
+      const isBuildMonument = chosen === 'Build Monument';
+      const pulseDrawsCard =
+        state.difficulty !== 'iniciado' &&
+        card.olympusPulse.includes('+1 Carta') &&
+        archon.handCardIds.length < 2;
+
+      const nextArchons = state.archons.map((a, idx) => {
+        if (isBuildMonument) {
+          const olimpianoCard =
+            state.difficulty === 'olimpiano' && a.handCardIds.length < 4
+              ? drawRandomCombatCards(1, rng)
+              : [];
+          return {
+            ...a,
+            usedActions: [],
+            handCardIds: [...a.handCardIds, ...olimpianoCard],
+            lastCard: idx === archonIdx ? card : a.lastCard,
+            lastResolvedAction: idx === archonIdx ? chosen : a.lastResolvedAction,
+            lastActionWasFallback: idx === archonIdx ? usedFallback : a.lastActionWasFallback,
+          };
+        }
+        if (idx !== archonIdx) return a;
+        const extra = [
+          ...(pulseDrawsCard ? drawRandomCombatCards(1, rng) : []),
+          ...(chosen === 'Prepare' && a.handCardIds.length < 4 ? drawRandomCombatCards(1, rng) : []),
+        ];
+        return {
+          ...a,
+          usedActions: [...a.usedActions, chosen],
+          handCardIds: [...a.handCardIds, ...extra].slice(0, 5),
+          lastCard: card,
+          lastResolvedAction: chosen,
+          lastActionWasFallback: usedFallback,
+        };
+      });
+
+      const nextIdx = (archonIdx + 1) % state.archons.length;
+      const nextRound = nextIdx === 0 ? state.roundNumber + 1 : state.roundNumber;
+
+      return {
+        ...state,
+        roundNumber: nextRound,
+        activeArchonIndex: nextIdx,
+        oracleDeck: deck,
+        oracleDiscard: discard,
+        archons: nextArchons,
+        eventLog: appendLog(
+          state.eventLog,
+          `${archon.name} virou #${card.number} "${card.name}" (${card.seal.toUpperCase()} / ${card.movement} / ${card.posture}) → ${chosen.toUpperCase()}${isBuildMonument ? ' (RESET GLOBAL!)' : ''}.`,
+        ),
+      };
+    }
+
+    case 'RESET_ALL_TOKENS': {
+      return {
+        ...state,
+        archons: state.archons.map((a) => ({
+          ...a,
+          usedActions: [],
+          handCardIds:
+            state.difficulty === 'olimpiano' && a.handCardIds.length < 4
+              ? [...a.handCardIds, ...drawRandomCombatCards(1, rng)]
+              : a.handCardIds,
+        })),
+        eventLog: appendLog(
+          state.eventLog,
+          `Build Monument por ${action.triggeredBy}: tokens de todos os Arcontes resetados!`,
+        ),
+      };
+    }
+
+    case 'SET_HUBRIS':
+      return {
+        ...state,
+        hubrisAlert: action.alert,
+        hubrisRegionNote: action.note,
+      };
+
+    case 'ADJUST_ARCHON_STAT':
+      return {
+        ...state,
+        archons: state.archons.map((a) =>
+          a.id === action.archonId
+            ? {
+                ...a,
+                [action.stat]: Math.max(0, Math.min(5, a[action.stat] + action.delta)),
+              }
+            : a,
+        ),
+      };
+
+    case 'DRAW_ARCHON_COMBAT_CARD':
+      return {
+        ...state,
+        archons: state.archons.map((a) =>
+          a.id === action.archonId
+            ? { ...a, handCardIds: [...a.handCardIds, ...drawRandomCombatCards(1, rng)] }
+            : a,
+        ),
+      };
+
+    case 'CONSUME_ARCHON_COMBAT_CARD':
+      return {
+        ...state,
+        archons: state.archons.map((a) => {
+          if (a.id !== action.archonId) return a;
+          const idx = a.handCardIds.indexOf(action.cardId);
+          if (idx < 0) return a;
+          return {
+            ...a,
+            handCardIds: a.handCardIds.filter((_, i) => i !== idx),
+          };
+        }),
+      };
+
+    case 'RESOLVE_ARCHON_CLASH': {
+      const attacker = state.archons.find((a) => a.id === action.attackerId);
+      const defender = state.archons.find((a) => a.id === action.defenderId);
+      if (!attacker || !defender || attacker.id === defender.id) return state;
+
+      const clash = resolveArchonClash(
+        attacker,
+        defender,
+        action.attackerHoplites,
+        action.defenderHoplites,
+        action.defenderFortBonus,
+      );
+
+      // Consome a 1ª carta da mão de cada Arconte que tinha carta
+      const nextArchons = state.archons.map((a) =>
+        a.id === attacker.id || a.id === defender.id
+          ? { ...a, handCardIds: a.handCardIds.slice(1) }
+          : a,
+      );
+
+      return {
+        ...state,
+        archons: nextArchons,
+        lastClashSummary: clash.summary,
+        eventLog: appendLog(state.eventLog, clash.summary),
+      };
+    }
+  }
+}
+
+export function evaluateAgonOutcome(state: AgonState): SoloOutcome {
+  for (const a of state.archons) {
+    if (a.landsControlled >= 2) {
+      return { status: 'defeat', reason: `${a.name} venceu por Warlord of Hellas (2 Lands)!` };
+    }
+    if (a.templesControlled >= 5) {
+      return { status: 'defeat', reason: `${a.name} venceu por Favored of the Gods (5 Templos)!` };
+    }
+    if (a.monstersSlain >= 3) {
+      return { status: 'defeat', reason: `${a.name} venceu por Monster Slayer (3 Monstros)!` };
+    }
+  }
+  return { status: 'ongoing' };
+}
+
+export const agonArchonsPlugin: SoloModePlugin<AgonState, AgonAction, AgonSetupConfig> = {
+  id: 'agon-archons',
+  name: 'AGÔN: A Guerra dos Arcontes',
+  subtitle: 'Novo Modo Solo original (Frente 3) — 2–3 Arcontes com Doutrinas, Oráculo de Guerra (18 cartas), Mão Oculta real e Alerta de Húbris.',
+  rulesetDependency: 'any',
+  supportsCoop: false,
+  mapSide: 'standard',
+  status: 'ready',
+
+  createInitialState(config, rng) {
+    return createInitialAgonState(config, rng);
+  },
+
+  reduce(state, action, rng) {
+    return reduceAgonState(state, action, rng);
+  },
+
+  evaluateOutcome(state) {
+    return evaluateAgonOutcome(state);
+  },
+
+  getCurrentDirectives(state): readonly SoloDirectiveStep[] {
+    const active = state.archons[state.activeArchonIndex];
+    return [
+      {
+        id: 'agon-turn',
+        title: `Rodada ${state.roundNumber} — Próximo Arconte: ${active?.name ?? '—'}`,
+        description:
+          state.hubrisAlert !== 'none'
+            ? `ALERTA DE HÚBRIS ATIVO (${state.hubrisAlert.toUpperCase()}): todos os Arcontes redirecionam para contestar ${state.hubrisRegionNote || 'a Região Crítica'}!`
+            : 'Vire a carta do topo do Oráculo de Guerra para o Arconte ativo (Fase 1 Artefatos/Prayer → Fase 2 Húbris → Fase 3 Movimento → Fase 4 Ação Especial).',
+        ruleRef: 'AGÔN v0.1 Seção 3.5',
+      },
+    ];
+  },
+
+  getMapOverlay(): SoloMapOverlay {
+    return { regionBadges: {}, highlightedRegions: [] };
+  },
+};
