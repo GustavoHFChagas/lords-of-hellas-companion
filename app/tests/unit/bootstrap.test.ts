@@ -23,11 +23,20 @@ describe('Fase 0 — Integridade do Núcleo & Arquitetura Diplomática', () => {
   it('valida o contrato do plugin solo AGÔN (slot da Frente 3) com RNG determinístico', () => {
     expect(REGISTERED_SOLO_PLUGINS.some((p) => p.id === 'agon-archons')).toBe(true);
     const rng = createSeededRng(42);
-    const initial = agonArchonsPlugin.createInitialState({ archonCount: 2 }, rng);
-    expect(initial.round).toBe(1);
-    const next = agonArchonsPlugin.reduce(initial, { type: 'ADVANCE_ROUND' }, rng);
-    expect(next.round).toBe(2);
-    expect(agonArchonsPlugin.evaluateOutcome(next).status).toBe('ongoing');
+    const initial = agonArchonsPlugin.createInitialState({ difficulty: 'estrategos' }, rng);
+    expect(initial.roundNumber).toBe(1);
+    const afterA1 = agonArchonsPlugin.reduce(
+      initial,
+      { type: 'RUN_ARCHON_TURN', archonId: 'archon-1' },
+      rng,
+    );
+    const afterA2 = agonArchonsPlugin.reduce(
+      afterA1,
+      { type: 'RUN_ARCHON_TURN', archonId: 'archon-2' },
+      rng,
+    );
+    expect(afterA2.roundNumber).toBe(2);
+    expect(agonArchonsPlugin.evaluateOutcome(afterA2).status).toBe('ongoing');
   });
 
   it('serializa e desserializa SaveEnvelopeV1 via Zod com segurança', () => {

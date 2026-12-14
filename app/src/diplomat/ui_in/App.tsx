@@ -19,6 +19,9 @@ import {
 } from './components/HellasArtwork';
 import type { CompetitiveMatchState, CompetitiveSetupConfig } from '../../models/competitive';
 import type { PersianCampaignState } from '../../models/persianCampaign';
+import type { KronosDifficulty, KronosExtinctionState } from '../../models/kronosExtinction';
+import type { Automa11State } from '../../models/automa11';
+import type { AgonDifficulty, AgonState } from '../../models/agon';
 import type { RulesetId } from '../../models/ruleset';
 import {
   getInitialPwaStatus,
@@ -40,6 +43,17 @@ import {
   persistPersianCampaign,
   startNewPersianCampaign,
 } from '../../controllers/persianController';
+import {
+  loadSavedKronosSession,
+  persistKronosSession,
+  startNewKronosSession,
+} from '../../controllers/kronosController';
+import { startAutoma11Session } from '../../controllers/automaController';
+import {
+  loadSavedAgonSession,
+  persistAgonSession,
+  startNewAgonSession,
+} from '../../controllers/agonController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
 import { SetupWizard } from './components/SetupWizard';
 import { CompetitiveTable } from './components/CompetitiveTable';
@@ -47,8 +61,21 @@ import { CompendiumPanel } from './components/CompendiumPanel';
 import { BattleHuntPanel } from './components/BattleHuntPanel';
 import { Up32DiffPanel } from './components/Up32DiffPanel';
 import { PersianCampaignScreen } from './components/PersianCampaignScreen';
+import { KronosExtinctionScreen } from './components/KronosExtinctionScreen';
+import { Automa11Screen } from './components/Automa11Screen';
+import { AgonArchonsScreen } from './components/AgonArchonsScreen';
 
-type Screen = 'hub' | 'setup' | 'match' | 'compendium' | 'arena' | 'up32' | 'persian';
+type Screen =
+  | 'hub'
+  | 'setup'
+  | 'match'
+  | 'compendium'
+  | 'arena'
+  | 'up32'
+  | 'persian'
+  | 'kronos'
+  | 'automa'
+  | 'agon';
 
 const MODE_CARD_THEMES: Record<
   ModeCatalogEntry['accent'],
@@ -99,20 +126,87 @@ export function App() {
   const [persianUndo, setPersianUndo] = useState<PersianCampaignState[]>([]);
   const [persianRedo, setPersianRedo] = useState<PersianCampaignState[]>([]);
 
+  const [kronosState, setKronosState] = useState<KronosExtinctionState | null>(null);
+  const [automaState, setAutomaState] = useState<Automa11State>(() =>
+    startAutoma11Session('leonidas'),
+  );
+  const [agonState, setAgonState] = useState<AgonState | null>(null);
+
   useEffect(() => watchPwaStatus(setPwaStatus), []);
 
   useEffect(() => {
     void loadSavedCompetitiveMatch().then((saved) => {
-      if (saved) {
-        setMatchState(saved);
-      }
+      if (saved) setMatchState(saved);
     });
     void loadSavedPersianCampaign().then((saved) => {
-      if (saved) {
-        setPersianState(saved);
-      }
+      if (saved) setPersianState(saved);
+    });
+    void loadSavedKronosSession().then((saved) => {
+      if (saved) setKronosState(saved);
+    });
+    void loadSavedAgonSession().then((saved) => {
+      if (saved) setAgonState(saved);
     });
   }, []);
+
+  const commitKronosState = useCallback((next: KronosExtinctionState) => {
+    setKronosState(next);
+    void persistKronosSession(next);
+  }, []);
+
+  const openKronosSession = () => {
+    if (!kronosState) {
+      const fresh = startNewKronosSession('easy', false, 1);
+      setKronosState(fresh);
+      void persistKronosSession(fresh);
+    }
+    setScreen('kronos');
+  };
+
+  const handleFreshKronos = (
+    difficulty: KronosDifficulty,
+    harderAnger: boolean,
+    playerCount: 1 | 2 | 3,
+  ) => {
+    const fresh = startNewKronosSession(difficulty, harderAnger, playerCount);
+    setKronosState(fresh);
+    void persistKronosSession(fresh);
+  };
+
+  const commitAgonState = useCallback((next: AgonState) => {
+    setAgonState(next);
+    void persistAgonSession(next);
+  }, []);
+
+  const openAgonSession = () => {
+    if (!agonState) {
+      const fresh = startNewAgonSession({ difficulty: 'estrategos', ruleset: 'official' });
+      setAgonState(fresh);
+      void persistAgonSession(fresh);
+    }
+    setScreen('agon');
+  };
+
+  const handleFreshAgon = (
+    difficulty: AgonDifficulty,
+    ruleset: RulesetId,
+    archonCount: 2 | 3,
+  ) => {
+    const archons =
+      archonCount === 3
+        ? ([
+            { name: 'Arconte I (Hegemon)', heroId: 'leonidas', doctrineId: 'hegemon' },
+            { name: 'Arconte II (Caçador)', heroId: 'heracles', doctrineId: 'cacador' },
+            { name: 'Arconte III (Hierofante)', heroId: 'helena', doctrineId: 'hierofante' },
+          ] as const)
+        : ([
+            { name: 'Arconte I (Hegemon)', heroId: 'leonidas', doctrineId: 'hegemon' },
+            { name: 'Arconte II (Caçador)', heroId: 'heracles', doctrineId: 'cacador' },
+          ] as const);
+    const fresh = startNewAgonSession({ difficulty, ruleset, archons });
+    setAgonState(fresh);
+    void persistAgonSession(fresh);
+  };
 
   const commitPersianState = useCallback((next: PersianCampaignState) => {
     setPersianState((prev) => {
@@ -394,23 +488,19 @@ export function App() {
               </button>
             </section>
 
-            {/* Catálogo dos 5 Modos do Ecossistema */}
+            {/* Catálogo dos 6 Modos do Ecossistema (Todos Ativos!) */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-bold uppercase tracking-wider text-[#F0CC7B]">
                   Modos de Jogo &amp; Expansões
                 </h2>
-                <span className="font-hud text-xs uppercase tracking-widest text-stone-400">
-                  5 Módulos Integrados
+                <span className="font-hud text-xs uppercase tracking-widest text-emerald-300">
+                  {vm.modes.length} Módulos 100% Ativos
                 </span>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 {vm.modes.map((mode) => {
-                  const isReady =
-                    mode.id === 'competitive' ||
-                    mode.id === 'competitive-up32' ||
-                    mode.id === 'persian-invasion';
                   const theme = MODE_CARD_THEMES[mode.accent];
                   const cardArt =
                     mode.id === 'competitive'
@@ -419,7 +509,11 @@ export function App() {
                         ? './game-art/official/up32-banner.webp'
                         : mode.id === 'persian-invasion'
                           ? './game-art/official/persian-banner.webp'
-                          : null;
+                          : mode.id === 'kronos-extinction'
+                            ? './game-art/official/kronos-banner.webp'
+                            : mode.id === 'agon-archons'
+                              ? './game-art/official/core-hunt-banner.webp'
+                              : './art/hellas-hero-banner.webp';
 
                   const handleModeClick = () => {
                     if (mode.id === 'competitive') {
@@ -429,30 +523,30 @@ export function App() {
                       setScreen('up32');
                     } else if (mode.id === 'persian-invasion') {
                       openPersianCampaign();
+                    } else if (mode.id === 'kronos-extinction') {
+                      openKronosSession();
+                    } else if (mode.id === 'steelheart-automa') {
+                      setScreen('automa');
+                    } else if (mode.id === 'agon-archons') {
+                      openAgonSession();
                     }
                   };
 
                   return (
                     <article
                       key={mode.id}
-                      onClick={isReady ? handleModeClick : undefined}
-                      className={`hellas-panel relative overflow-hidden rounded-2xl border transition ${theme.border} ${
-                        isReady ? 'cursor-pointer hover:-translate-y-0.5' : 'opacity-85'
-                      }`}
+                      onClick={handleModeClick}
+                      className={`hellas-panel relative cursor-pointer overflow-hidden rounded-2xl border transition hover:-translate-y-0.5 ${theme.border}`}
                     >
-                      {cardArt ? (
-                        <div className="relative h-24 w-full overflow-hidden">
-                          <img
-                            src={cardArt}
-                            alt={mode.name}
-                            className="h-full w-full object-cover object-center"
-                            loading="lazy"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#12151a] via-[#12151a]/45 to-transparent" />
-                        </div>
-                      ) : (
-                        <div className={`h-1.5 w-full bg-gradient-to-r ${theme.bar}`} />
-                      )}
+                      <div className="relative h-24 w-full overflow-hidden">
+                        <img
+                          src={cardArt}
+                          alt={mode.name}
+                          className="h-full w-full object-cover object-center"
+                          loading="lazy"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#12151a] via-[#12151a]/45 to-transparent" />
+                      </div>
                       <div className="p-4">
                         <div className="mb-1.5 flex items-center justify-between gap-2">
                           <span className="font-hud text-xs font-bold uppercase tracking-widest text-stone-300">
@@ -461,7 +555,7 @@ export function App() {
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${theme.badge}`}
                           >
-                            {isReady ? 'Disponível Agora' : mode.badge}
+                            Disponível Agora
                           </span>
                         </div>
                         <h3 className="font-display text-2xl font-bold uppercase text-[#FAF2E1]">
@@ -523,6 +617,32 @@ export function App() {
             onResetCampaign={resetPersianCampaign}
             onUndo={handlePersianUndo}
             onRedo={handlePersianRedo}
+            onExitToHub={() => setScreen('hub')}
+          />
+        )}
+
+        {screen === 'kronos' && kronosState && (
+          <KronosExtinctionScreen
+            state={kronosState}
+            onCommitState={commitKronosState}
+            onStartFresh={handleFreshKronos}
+            onExitToHub={() => setScreen('hub')}
+          />
+        )}
+
+        {screen === 'automa' && (
+          <Automa11Screen
+            state={automaState}
+            onCommitState={setAutomaState}
+            onExitToHub={() => setScreen('hub')}
+          />
+        )}
+
+        {screen === 'agon' && agonState && (
+          <AgonArchonsScreen
+            state={agonState}
+            onCommitState={commitAgonState}
+            onStartFresh={handleFreshAgon}
             onExitToHub={() => setScreen('hub')}
           />
         )}
