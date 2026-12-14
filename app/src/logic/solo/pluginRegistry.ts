@@ -1,5 +1,6 @@
 import type { SoloModeId, SoloModePlugin } from '../../models/soloPlugin';
 import { agonArchonsPlugin } from './frente3Slot';
+import { persianInvasionPlugin } from './persianInvasion/persianEngine';
 
 export interface ModeCatalogEntry {
   readonly id: SoloModeId | 'competitive' | 'competitive-up32';
@@ -11,6 +12,7 @@ export interface ModeCatalogEntry {
 }
 
 export const REGISTERED_SOLO_PLUGINS: readonly SoloModePlugin[] = [
+  persianInvasionPlugin as SoloModePlugin,
   agonArchonsPlugin as SoloModePlugin,
 ];
 

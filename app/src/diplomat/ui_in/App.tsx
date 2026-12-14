@@ -18,6 +18,8 @@ import {
   LohQuestIcon,
 } from './components/HellasArtwork';
 import type { CompetitiveMatchState, CompetitiveSetupConfig } from '../../models/competitive';
+import type { PersianCampaignState } from '../../models/persianCampaign';
+import type { RulesetId } from '../../models/ruleset';
 import {
   getInitialPwaStatus,
   getWakeLockCapability,
@@ -33,13 +35,20 @@ import {
   queryCompendium,
   startCompetitiveMatch,
 } from '../../controllers/competitiveController';
+import {
+  loadSavedPersianCampaign,
+  persistPersianCampaign,
+  startNewPersianCampaign,
+} from '../../controllers/persianController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
 import { SetupWizard } from './components/SetupWizard';
 import { CompetitiveTable } from './components/CompetitiveTable';
 import { CompendiumPanel } from './components/CompendiumPanel';
 import { BattleHuntPanel } from './components/BattleHuntPanel';
+import { Up32DiffPanel } from './components/Up32DiffPanel';
+import { PersianCampaignScreen } from './components/PersianCampaignScreen';
 
-type Screen = 'hub' | 'setup' | 'match' | 'compendium' | 'arena';
+type Screen = 'hub' | 'setup' | 'match' | 'compendium' | 'arena' | 'up32' | 'persian';
 
 const MODE_CARD_THEMES: Record<
   ModeCatalogEntry['accent'],
@@ -78,12 +87,17 @@ export function App() {
   const wakeLockAvailable = useMemo(() => getWakeLockCapability(), []);
 
   const [screen, setScreen] = useState<Screen>('hub');
+  const [setupInitialRuleset, setSetupInitialRuleset] = useState<RulesetId>('official');
   const [wakeLockOn, setWakeLockOn] = useState(false);
   const [pwaStatus, setPwaStatus] = useState<PwaRuntimeStatus>(() => getInitialPwaStatus());
 
   const [matchState, setMatchState] = useState<CompetitiveMatchState | null>(null);
   const [undoStack, setUndoStack] = useState<CompetitiveMatchState[]>([]);
   const [redoStack, setRedoStack] = useState<CompetitiveMatchState[]>([]);
+
+  const [persianState, setPersianState] = useState<PersianCampaignState | null>(null);
+  const [persianUndo, setPersianUndo] = useState<PersianCampaignState[]>([]);
+  const [persianRedo, setPersianRedo] = useState<PersianCampaignState[]>([]);
 
   useEffect(() => watchPwaStatus(setPwaStatus), []);
 
@@ -93,7 +107,62 @@ export function App() {
         setMatchState(saved);
       }
     });
+    void loadSavedPersianCampaign().then((saved) => {
+      if (saved) {
+        setPersianState(saved);
+      }
+    });
   }, []);
+
+  const commitPersianState = useCallback((next: PersianCampaignState) => {
+    setPersianState((prev) => {
+      if (prev) {
+        setPersianUndo((u) => [...u.slice(-29), prev]);
+      }
+      return next;
+    });
+    setPersianRedo([]);
+    void persistPersianCampaign(next);
+  }, []);
+
+  const openPersianCampaign = () => {
+    if (!persianState) {
+      const fresh = startNewPersianCampaign();
+      setPersianState(fresh);
+      setPersianUndo([]);
+      setPersianRedo([]);
+      void persistPersianCampaign(fresh);
+    }
+    setScreen('persian');
+  };
+
+  const resetPersianCampaign = () => {
+    const fresh = startNewPersianCampaign();
+    setPersianState(fresh);
+    setPersianUndo([]);
+    setPersianRedo([]);
+    void persistPersianCampaign(fresh);
+  };
+
+  const handlePersianUndo = () => {
+    if (persianUndo.length === 0 || !persianState) return;
+    const prev = persianUndo[persianUndo.length - 1];
+    if (!prev) return;
+    setPersianUndo((u) => u.slice(0, -1));
+    setPersianRedo((r) => [...r, persianState]);
+    setPersianState(prev);
+    void persistPersianCampaign(prev);
+  };
+
+  const handlePersianRedo = () => {
+    if (persianRedo.length === 0 || !persianState) return;
+    const next = persianRedo[persianRedo.length - 1];
+    if (!next) return;
+    setPersianRedo((r) => r.slice(0, -1));
+    setPersianUndo((u) => [...u, persianState]);
+    setPersianState(next);
+    void persistPersianCampaign(next);
+  };
 
   const commitMatchState = useCallback((next: CompetitiveMatchState) => {
     setMatchState((prev) => {
@@ -338,32 +407,67 @@ export function App() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 {vm.modes.map((mode) => {
-                  const isCompetitive = mode.id === 'competitive';
+                  const isReady =
+                    mode.id === 'competitive' ||
+                    mode.id === 'competitive-up32' ||
+                    mode.id === 'persian-invasion';
                   const theme = MODE_CARD_THEMES[mode.accent];
+                  const cardArt =
+                    mode.id === 'competitive'
+                      ? './game-art/official/troy-banner.webp'
+                      : mode.id === 'competitive-up32'
+                        ? './game-art/official/up32-banner.webp'
+                        : mode.id === 'persian-invasion'
+                          ? './game-art/official/persian-banner.webp'
+                          : null;
+
+                  const handleModeClick = () => {
+                    if (mode.id === 'competitive') {
+                      setSetupInitialRuleset('official');
+                      setScreen('setup');
+                    } else if (mode.id === 'competitive-up32') {
+                      setScreen('up32');
+                    } else if (mode.id === 'persian-invasion') {
+                      openPersianCampaign();
+                    }
+                  };
+
                   return (
                     <article
                       key={mode.id}
-                      onClick={isCompetitive ? () => setScreen('setup') : undefined}
+                      onClick={isReady ? handleModeClick : undefined}
                       className={`hellas-panel relative overflow-hidden rounded-2xl border transition ${theme.border} ${
-                        isCompetitive ? 'cursor-pointer hover:-translate-y-0.5' : 'opacity-90'
+                        isReady ? 'cursor-pointer hover:-translate-y-0.5' : 'opacity-85'
                       }`}
                     >
-                      <div className={`h-1.5 w-full bg-gradient-to-r ${theme.bar}`} />
-                      <div className="p-5">
-                        <div className="mb-2 flex items-center justify-between gap-2">
+                      {cardArt ? (
+                        <div className="relative h-24 w-full overflow-hidden">
+                          <img
+                            src={cardArt}
+                            alt={mode.name}
+                            className="h-full w-full object-cover object-center"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#12151a] via-[#12151a]/45 to-transparent" />
+                        </div>
+                      ) : (
+                        <div className={`h-1.5 w-full bg-gradient-to-r ${theme.bar}`} />
+                      )}
+                      <div className="p-4">
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
                           <span className="font-hud text-xs font-bold uppercase tracking-widest text-stone-300">
                             {mode.phase}
                           </span>
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${theme.badge}`}
                           >
-                            {isCompetitive ? 'Disponível Agora' : mode.badge}
+                            {isReady ? 'Disponível Agora' : mode.badge}
                           </span>
                         </div>
-                        <h3 className="font-display text-lg font-bold text-[#FAF2E1]">
+                        <h3 className="font-display text-2xl font-bold uppercase text-[#FAF2E1]">
                           {mode.name}
                         </h3>
-                        <p className="mt-2 text-xs leading-relaxed text-stone-300">
+                        <p className="mt-1 text-xs leading-relaxed text-stone-300">
                           {mode.subtitle}
                         </p>
                       </div>
@@ -379,8 +483,47 @@ export function App() {
           <SetupWizard
             heroes={vm.heroes}
             monsters={catalogs.monsters}
+            initialRuleset={setupInitialRuleset}
+            onOpenUp32Diff={() => setScreen('up32')}
             onStartMatch={handleStartMatch}
             onCancel={() => setScreen('hub')}
+          />
+        )}
+
+        {screen === 'up32' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setScreen('hub')}
+                className="hellas-panel inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B]"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Voltar ao Hub
+              </button>
+              <span className="font-hud text-xs font-bold uppercase tracking-widest text-cyan-300">
+                Fase 2 — Unofficial Patch 3.2
+              </span>
+            </div>
+            <Up32DiffPanel
+              onStartUp32Match={() => {
+                setSetupInitialRuleset('up-3.2');
+                setScreen('setup');
+              }}
+            />
+          </div>
+        )}
+
+        {screen === 'persian' && persianState && (
+          <PersianCampaignScreen
+            state={persianState}
+            canUndo={persianUndo.length > 0}
+            canRedo={persianRedo.length > 0}
+            onCommitState={commitPersianState}
+            onResetCampaign={resetPersianCampaign}
+            onUndo={handlePersianUndo}
+            onRedo={handlePersianRedo}
+            onExitToHub={() => setScreen('hub')}
           />
         )}
 
