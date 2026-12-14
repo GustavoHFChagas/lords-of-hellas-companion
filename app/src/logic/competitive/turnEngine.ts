@@ -54,11 +54,20 @@ export function toggleSpecialAction(
   const alreadyUsed = activePlayer.usedSpecialActions.includes(action);
   const nextPlayers = state.players.map((p, idx) => {
     if (idx !== state.activePlayerIndex) return p;
+    if (alreadyUsed) {
+      return {
+        ...p,
+        usedSpecialActions: p.usedSpecialActions.filter((a) => a !== action),
+      };
+    }
+    // Regra UP 3.2: ao usar a 1ª Special Action da rodada, o token sai do slot Build Monument!
+    const withoutBuildLock =
+      state.ruleset === 'up-3.2'
+        ? p.usedSpecialActions.filter((a) => a !== 'build-monument')
+        : p.usedSpecialActions;
     return {
       ...p,
-      usedSpecialActions: alreadyUsed
-        ? p.usedSpecialActions.filter((a) => a !== action)
-        : [...p.usedSpecialActions, action],
+      usedSpecialActions: [...withoutBuildLock, action],
     };
   });
 
@@ -80,10 +89,17 @@ export function executeBuildMonument(
   const targetMonument = state.monuments[monumentId];
   if (!activePlayer || !targetMonument) return state;
 
-  const maxLevel = 5;
+  const isUp32 = state.ruleset === 'up-3.2';
+  const maxLevel = isUp32 ? 3 : 5;
+
+  if (isUp32 && targetMonument.level >= maxLevel) {
+    return state;
+  }
+
   const nextLevel = Math.min(maxLevel, targetMonument.level + 1);
   const anyAlreadyActivated = Object.values(state.monuments).some((m) => m.activated);
-  const triggersActivation = nextLevel === maxLevel && !anyAlreadyActivated;
+  // No UP 3.2, construir até o Nível 3 NÃO dispara ativação automática (usa Activate Monument)
+  const triggersActivation = !isUp32 && nextLevel === maxLevel && !anyAlreadyActivated;
 
   // Atualiza monumentos: sobe nível do escolhido e limpa Priests de TODOS os monumentos (Reset!)
   const nextMonuments: Record<string, MonumentBoardState> = {};
@@ -105,15 +121,19 @@ export function executeBuildMonument(
     }
   }
 
-  // Reset global: TODOS os jogadores recuperam Used Action Tokens
+  // Reset global: todos os jogadores limpam tokens (em UP 3.2, recebem token em Build Monument!)
   const nextPlayers = state.players.map((p) => ({
     ...p,
-    usedSpecialActions: [] as readonly SpecialActionId[],
+    usedSpecialActions: isUp32
+      ? (['build-monument'] as readonly SpecialActionId[])
+      : ([] as readonly SpecialActionId[]),
   }));
 
   const activationMsg = triggersActivation
     ? ` ATIVAÇÃO DE MONUMENTO! King of Kings iniciado (3 turnos) por ${activePlayer.name}!`
-    : '';
+    : isUp32 && nextLevel === maxLevel
+      ? ' Monumento completo (Nível 3)! Use Activate Monument em um turno futuro para iniciar King of Kings.'
+      : '';
 
   return {
     ...state,
@@ -121,7 +141,55 @@ export function executeBuildMonument(
     monuments: nextMonuments,
     eventLog: appendLog(
       state.eventLog,
-      `${activePlayer.name} executou Build Monument em ${monumentId.toUpperCase()} (Nível ${nextLevel}). Reset global de tokens & artefatos!${activationMsg}`,
+      `${activePlayer.name} executou Build Monument em ${monumentId.toUpperCase()} (Nível ${nextLevel}/${maxLevel}). Reset global de tokens & artefatos!${activationMsg}`,
+    ),
+  };
+}
+
+export function executeActivateMonument(
+  state: CompetitiveMatchState,
+  monumentId: MonumentId,
+): CompetitiveMatchState {
+  if (state.ruleset !== 'up-3.2') return state;
+  const activePlayer = state.players[state.activePlayerIndex];
+  const targetMonument = state.monuments[monumentId];
+  if (!activePlayer || !targetMonument) return state;
+
+  const anyAlreadyActivated = Object.values(state.monuments).some((m) => m.activated);
+  if (anyAlreadyActivated || targetMonument.level < 3 || targetMonument.isMesseniaActive) {
+    return state;
+  }
+
+  const nextMonuments: Record<string, MonumentBoardState> = {};
+  for (const [key, mon] of Object.entries(state.monuments)) {
+    if (key === monumentId) {
+      nextMonuments[key] = {
+        ...mon,
+        priestsPlaced: 0,
+        activated: true,
+        activatedByPlayerId: activePlayer.id,
+        activationTokensLeft: 3,
+      };
+    } else {
+      nextMonuments[key] = {
+        ...mon,
+        priestsPlaced: 0,
+      };
+    }
+  }
+
+  const nextPlayers = state.players.map((p) => ({
+    ...p,
+    usedSpecialActions: ['build-monument'] as readonly SpecialActionId[],
+  }));
+
+  return {
+    ...state,
+    players: nextPlayers,
+    monuments: nextMonuments,
+    eventLog: appendLog(
+      state.eventLog,
+      `UP 3.2 — ${activePlayer.name} usou ACTIVATE MONUMENT em ${monumentId.toUpperCase()}! King of Kings iniciado (3 turnos).`,
     ),
   };
 }

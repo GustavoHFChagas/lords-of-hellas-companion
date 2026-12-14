@@ -6,7 +6,7 @@ import type {
   PlayerColor,
 } from '../../../models/competitive';
 import type { HeroId, HeroSpec, MonsterSpec, MonumentId } from '../../../models/entities';
-import type { ExpansionId } from '../../../models/ruleset';
+import type { ExpansionId, RulesetId } from '../../../models/ruleset';
 import { validateSetup } from '../../../controllers/competitiveController';
 import {
   getMonsterArtPath,
@@ -16,11 +16,13 @@ import {
   LohMonumentIcon,
   LohQuestIcon,
 } from './HellasArtwork';
-import { AlertTriangle, CheckCircle2, Play, ArrowLeft, Map as MapIcon } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Play, ArrowLeft, Map as MapIcon, GitCompare } from 'lucide-react';
 
 interface SetupWizardProps {
   readonly heroes: readonly HeroSpec[];
   readonly monsters: readonly MonsterSpec[];
+  readonly initialRuleset?: RulesetId;
+  readonly onOpenUp32Diff?: () => void;
   readonly onStartMatch: (config: CompetitiveSetupConfig) => void;
   readonly onCancel: () => void;
 }
@@ -111,16 +113,31 @@ const OPTIONAL_MODULE_OPTIONS: readonly { id: OptionalModuleId; label: string; n
   },
 ];
 
-const MESSENIA_OPTIONS: readonly { id: MonumentId | null; label: string }[] = [
+const MESSENIA_OPTIONS: readonly {
+  id: MonumentId | null;
+  label: string;
+  up32Only?: boolean;
+}[] = [
   { id: null, label: 'Nenhum (Apenas Base: Zeus, Athena, Hermes)' },
   { id: 'poseidon', label: 'Poseidon (Active — Fleet & Ports)' },
   { id: 'hades', label: 'Hades (Active — Underworld & Gates)' },
-  { id: 'hephaestus', label: 'Hephaestus (Active — Relics & Reforge)' },
-  { id: 'apollo', label: 'Apollo (Active — 9 Muses)' },
-  { id: 'atlas', label: 'Atlas (Hesperides Garden / Overload)' },
+  { id: 'hephaestus', label: 'Hephaestus (Active — Relics & Orichalkum/Constructs)' },
+  { id: 'apollo', label: 'Apollo (Active — 9 Muses & Prophecy)' },
+  { id: 'atlas', label: 'Atlas (Hesperides Garden → Overload)' },
+  { id: 'athena', label: 'Athena (UP 3.2 Active — Sparta & Army Upgrades)', up32Only: true },
+  { id: 'zeus', label: "Zeus (UP 3.2 Active — Determination & Pandora's Box)", up32Only: true },
+  { id: 'hermes', label: 'Hermes (UP 3.2 Active — Opportunity & Deuses Fora de Jogo)', up32Only: true },
 ];
 
-export function SetupWizard({ heroes, monsters, onStartMatch, onCancel }: SetupWizardProps) {
+export function SetupWizard({
+  heroes,
+  monsters,
+  initialRuleset = 'official',
+  onOpenUp32Diff,
+  onStartMatch,
+  onCancel,
+}: SetupWizardProps) {
+  const [ruleset, setRuleset] = useState<RulesetId>(initialRuleset);
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4 | 5 | 6>(3);
   const [useAtlantisMap, setUseAtlantisMap] = useState<boolean>(false);
   const [useTroyMap, setUseTroyMap] = useState<boolean>(false);
@@ -189,7 +206,7 @@ export function SetupWizard({ heroes, monsters, onStartMatch, onCancel }: SetupW
 
   const config: CompetitiveSetupConfig = useMemo(
     () => ({
-      ruleset: 'official',
+      ruleset,
       playerCount,
       expansions,
       useAtlantisMap,
@@ -201,6 +218,7 @@ export function SetupWizard({ heroes, monsters, onStartMatch, onCancel }: SetupW
       players,
     }),
     [
+      ruleset,
       playerCount,
       expansions,
       useAtlantisMap,
@@ -235,6 +253,66 @@ export function SetupWizard({ heroes, monsters, onStartMatch, onCancel }: SetupW
           Voltar
         </button>
       </div>
+
+      {/* 0. Ruleset (Oficial vs Unofficial Patch 3.2) */}
+      <section className="hellas-panel rounded-xl border border-cyan-400/40 p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 font-display text-xl font-bold uppercase text-cyan-300">
+            <GitCompare className="h-5 w-5" />
+            Ruleset da Partida (Oficial ↔ UP 3.2)
+          </h3>
+          {onOpenUp32Diff && (
+            <button
+              type="button"
+              onClick={onOpenUp32Diff}
+              className="rounded-lg border border-cyan-400/50 bg-cyan-950/50 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-900/50"
+            >
+              Ver Diff Completo (Δ UP 3.2)
+            </button>
+          )}
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              setRuleset('official');
+              if (messeniaGod === 'athena' || messeniaGod === 'zeus' || messeniaGod === 'hermes') {
+                setMesseniaGod(null);
+              }
+            }}
+            className={`rounded-xl border p-3.5 text-left transition ${
+              ruleset === 'official'
+                ? 'border-[#F0CC7B] bg-amber-950/35 text-amber-50'
+                : 'border-stone-800 bg-[#0d1014] text-stone-400 hover:border-stone-600'
+            }`}
+          >
+            <p className="font-display text-xl font-bold uppercase text-[#F0CC7B]">
+              Regras Oficiais (2018 + FAQ)
+            </p>
+            <p className="mt-0.5 text-xs opacity-85">
+              Atributos começam em 1, Starting Bonus ativo, Monumentos 5 níveis, Monster Die e
+              baralho de Events padrão.
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRuleset('up-3.2')}
+            className={`rounded-xl border p-3.5 text-left transition ${
+              ruleset === 'up-3.2'
+                ? 'border-cyan-400 bg-cyan-950/45 text-cyan-50'
+                : 'border-stone-800 bg-[#0d1014] text-stone-400 hover:border-cyan-500/40'
+            }`}
+          >
+            <p className="font-display text-xl font-bold uppercase text-cyan-300">
+              Unofficial Patch 3.2 (@STEELHE4RT)
+            </p>
+            <p className="mt-0.5 text-xs opacity-85">
+              Atributos em 2, Base+3 Monumentos + Activate Monument, Decks UP Events/Quests
+              integrados no app, Mercado 2 Face-Up e 8 Deuses Ativos!
+            </p>
+          </button>
+        </div>
+      </section>
 
       {/* 1. Jogadores + Mapas Extras (Atlantis / Troy) */}
       <section className="hellas-panel rounded-xl p-4">
@@ -377,7 +455,7 @@ export function SetupWizard({ heroes, monsters, onStartMatch, onCancel }: SetupW
             }
             className="min-h-[44px] w-full rounded-lg border border-stone-700 bg-[#0d1014] px-3 text-sm text-stone-100"
           >
-            {MESSENIA_OPTIONS.map((opt) => (
+            {MESSENIA_OPTIONS.filter((opt) => ruleset === 'up-3.2' || !opt.up32Only).map((opt) => (
               <option key={opt.id ?? 'none'} value={opt.id ?? ''}>
                 {opt.label}
               </option>

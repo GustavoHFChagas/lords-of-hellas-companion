@@ -3,11 +3,15 @@ import type {
   BattleSideBreakdown,
   BattleSideInput,
 } from '../../models/competitive';
+import type { RulesetId } from '../../models/ruleset';
 import { COMBAT_CARD_CATALOG } from '../data/combatCards';
 
 const CARD_BY_ID = new Map(COMBAT_CARD_CATALOG.map((c) => [c.id, c]));
 
-export function evaluateBattleSide(side: BattleSideInput): BattleSideBreakdown {
+export function evaluateBattleSide(
+  side: BattleSideInput,
+  ruleset: RulesetId = 'official',
+): BattleSideBreakdown {
   const notes: string[] = [];
 
   let cardBaseStrength = 0;
@@ -52,6 +56,16 @@ export function evaluateBattleSide(side: BattleSideInput): BattleSideBreakdown {
     );
   }
 
+  const maxCardsAllowed = ruleset === 'up-3.2' ? Math.max(1, side.heroLeadership) : 4;
+  const cardLimitExceeded = side.cardIds.length > maxCardsAllowed;
+  if (cardLimitExceeded) {
+    notes.push(
+      ruleset === 'up-3.2'
+        ? `UP 3.2: ${side.cardIds.length} cartas excedem seu Leadership (${maxCardsAllowed})! (+1 apenas se controlar Troy)`
+        : `Limite de mão/combate padrão é 4 cartas (ou 5 controlando Troy).`,
+    );
+  }
+
   const totalStrength =
     hopliteStrength + fortificationStrength + cardBaseStrength + heroAbilityBonus + extraBonus;
 
@@ -64,6 +78,7 @@ export function evaluateBattleSide(side: BattleSideInput): BattleSideBreakdown {
     totalStrength,
     totalCasualties,
     casualtyLimitExceeded,
+    cardLimitExceeded,
     notes,
   };
 }
@@ -71,9 +86,10 @@ export function evaluateBattleSide(side: BattleSideInput): BattleSideBreakdown {
 export function resolveBattle(
   attackerInput: BattleSideInput,
   defenderInput: BattleSideInput,
+  ruleset: RulesetId = 'official',
 ): BattleResolutionResult {
-  const attacker = evaluateBattleSide(attackerInput);
-  const defender = evaluateBattleSide(defenderInput);
+  const attacker = evaluateBattleSide(attackerInput, ruleset);
+  const defender = evaluateBattleSide(defenderInput, ruleset);
 
   // Empate favorece o Defensor no Lords of Hellas!
   let winner: BattleResolutionResult['winner'];

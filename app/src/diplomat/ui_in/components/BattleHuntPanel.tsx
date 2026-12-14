@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { BattleSideInput } from '../../../models/competitive';
 import type { CombatCardSpec, HeroId, HeroSpec, MonsterSpec } from '../../../models/entities';
+import type { RulesetId } from '../../../models/ruleset';
 import {
   calculateBattle,
   calculateDetailedHunt,
@@ -31,6 +32,7 @@ interface BattleHuntPanelProps {
   readonly heroes: readonly HeroSpec[];
   readonly monsters: readonly MonsterSpec[];
   readonly combatCards: readonly CombatCardSpec[];
+  readonly ruleset?: RulesetId;
   readonly initialSubMode?: 'hunt' | 'battle';
   readonly initialHeroStrength?: number;
   readonly initialHeroInjuries?: number;
@@ -58,6 +60,7 @@ export function BattleHuntPanel({
   heroes,
   monsters,
   combatCards,
+  ruleset = 'official',
   initialSubMode = 'hunt',
   initialHeroStrength,
   initialHeroInjuries,
@@ -88,6 +91,7 @@ export function BattleHuntPanel({
   const [heroInjuriesBefore, setHeroInjuriesBefore] = useState<number>(initialHeroInjuries ?? 0);
   const [injuriesTaken, setInjuriesTaken] = useState<number>(0);
   const [endedBySpecialOrRetreat, setEndedBySpecialOrRetreat] = useState<boolean>(false);
+  const [otherPlayerWoundsCount, setOtherPlayerWoundsCount] = useState<number>(0);
   const [slotStates, setSlotStates] = useState<Record<string, SlotMarkState>>({});
   const [slainRecorded, setSlainRecorded] = useState<boolean>(false);
   const [lastDie, setLastDie] = useState<MonsterDieResult | null>(null);
@@ -108,7 +112,10 @@ export function BattleHuntPanel({
     }
   }, [initialHeroInjuries]);
 
-  const battleResult = useMemo(() => calculateBattle(attacker, defender), [attacker, defender]);
+  const battleResult = useMemo(
+    () => calculateBattle(attacker, defender, ruleset),
+    [attacker, defender, ruleset],
+  );
   const selectedMonster = useMemo(
     () => visibleMonsters.find((m) => m.id === selectedMonsterId) ?? visibleMonsters[0] ?? monsters[0],
     [visibleMonsters, monsters, selectedMonsterId],
@@ -141,7 +148,8 @@ export function BattleHuntPanel({
         heroInjuriesBefore,
         injuriesTakenThisHunt: injuriesTaken,
         endedBySpecialOrRetreat,
-        ruleset: 'official',
+        ruleset,
+        otherPlayerWoundsCount,
       }),
     [
       effectiveMonsterId,
@@ -151,6 +159,8 @@ export function BattleHuntPanel({
       heroInjuriesBefore,
       injuriesTaken,
       endedBySpecialOrRetreat,
+      ruleset,
+      otherPlayerWoundsCount,
     ],
   );
 
@@ -206,11 +216,11 @@ export function BattleHuntPanel({
 
   return (
     <div className="space-y-4">
-      {/* Banner temático de Batalha & Caçada */}
+      {/* Banner temático oficial de Batalha & Caçada */}
       <div className="relative overflow-hidden rounded-2xl border border-[#D4A14A]/45 shadow-2xl">
         <img
-          src="./art/hellas-hunt-banner.webp"
-          alt="Hoplita enfrentando Colosso Minotauro"
+          src="./game-art/official/core-hunt-banner.webp"
+          alt="Arte oficial Lords of Hellas — Minotauro vs Hoplita"
           className="h-36 w-full object-cover object-center sm:h-44"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#120b09]/95 via-[#120b09]/65 to-[#120b09]/35" />
@@ -361,6 +371,29 @@ export function BattleHuntPanel({
                 <span>Encerrada por Special Attack / Recuo</span>
               </label>
             </div>
+
+            {ruleset === 'up-3.2' && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/45 bg-cyan-950/30 px-3.5 py-2 text-xs text-cyan-100">
+                <span>
+                  <strong className="text-cyan-300">Δ UP 3.2:</strong> Monstro ataca{' '}
+                  <strong>PRIMEIRO</strong>! Recompensas de Wounds são <strong>instantâneas</strong>.
+                  Se outro jogador tiver 4+ Control Tokens no Monstro abatido, ele leva a Bandeja!
+                </span>
+                <label className="inline-flex items-center gap-2">
+                  <span className="text-[11px] font-semibold">Wounds de Outro Jogador:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={7}
+                    value={otherPlayerWoundsCount}
+                    onChange={(e) =>
+                      setOtherPlayerWoundsCount(Math.max(0, Math.min(7, Number(e.target.value) || 0)))
+                    }
+                    className="h-8 w-14 rounded border border-cyan-400/50 bg-[#0d1015] px-2 text-center font-hud text-sm font-bold text-white"
+                  />
+                </label>
+              </div>
+            )}
           </div>
 
           {/* Trilha Interativa Real de Ferimentos do Monstro + Arte Real da Ficha */}

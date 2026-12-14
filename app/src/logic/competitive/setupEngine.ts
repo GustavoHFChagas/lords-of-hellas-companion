@@ -6,8 +6,11 @@ import type {
   SetupChecklistItem,
 } from '../../models/competitive';
 import type { MonumentId } from '../../models/entities';
+import type { RngPort } from '../../models/rng';
 import { getActiveRegionsForMatch } from '../data/boardGraph';
 import { HERO_CATALOG } from '../data/heroes';
+import { UP32_REMOVED_ARTIFACTS, UP32_REMOVED_BLESSINGS } from '../data/up32Catalog';
+import { createInitialUp32Market } from './up32DeckEngine';
 
 export interface SetupValidationResult {
   readonly valid: boolean;
@@ -15,13 +18,25 @@ export interface SetupValidationResult {
   readonly warnings: readonly string[];
 }
 
-const MESSENIA_ACTIVE_GODS: readonly MonumentId[] = [
+const OFFICIAL_MESSENIA_GODS: readonly MonumentId[] = [
   'poseidon',
   'hades',
   'hephaestus',
   'apollo',
   'atlas',
 ];
+
+const UP32_MESSENIA_GODS: readonly MonumentId[] = [
+  ...OFFICIAL_MESSENIA_GODS,
+  'athena',
+  'zeus',
+  'hermes',
+];
+
+const FALLBACK_DETERMINISTIC_RNG: RngPort = {
+  nextFloat: () => 0.42,
+  nextInt: (min, max) => Math.floor(min + 0.42 * (max - min + 1)),
+};
 
 export function validateCompetitiveSetup(config: CompetitiveSetupConfig): SetupValidationResult {
   const errors: string[] = [];
@@ -47,8 +62,10 @@ export function validateCompetitiveSetup(config: CompetitiveSetupConfig): SetupV
     colors.add(player.color);
   }
 
-  if (config.messeniaGod && !MESSENIA_ACTIVE_GODS.includes(config.messeniaGod)) {
-    errors.push(`Deus selecionado para Messenia inválido: ${config.messeniaGod}.`);
+  const allowedMessenia =
+    config.ruleset === 'up-3.2' ? UP32_MESSENIA_GODS : OFFICIAL_MESSENIA_GODS;
+  if (config.messeniaGod && !allowedMessenia.includes(config.messeniaGod)) {
+    errors.push(`Deus selecionado para Messenia inválido neste ruleset: ${config.messeniaGod}.`);
   }
 
   if (config.playerCount >= 5 && !config.useAtlantisMap) {
@@ -65,9 +82,21 @@ export function validateCompetitiveSetup(config: CompetitiveSetupConfig): SetupV
     );
   }
 
+  if (config.playerCount === 2 && config.ruleset === 'up-3.2') {
+    warnings.push(
+      'UP 3.2 (2 Jogadores): vitória por Templos cai para 4 Templos e King of Kings permanece ATIVA! Regras especiais de 2p do manual são ignoradas.',
+    );
+  }
+
   if (config.playerCount === 3 && config.ruleset === 'official') {
     warnings.push(
       'Modo 3 Jogadores Oficial: a Blue Land (Ática) NÃO conta para a condição de vitória de 2 Lands.',
+    );
+  }
+
+  if (config.playerCount === 3 && config.ruleset === 'up-3.2') {
+    warnings.push(
+      'UP 3.2 (3 Jogadores): a Blue Land (Ática) CONTA normalmente para a condição de vitória de 2 Lands.',
     );
   }
 
@@ -160,13 +189,40 @@ export function generateSetupChecklist(config: CompetitiveSetupConfig): readonly
     });
   }
 
+  if (config.ruleset === 'up-3.2') {
+    items.push(
+      {
+        id: 'up32-removals',
+        label: 'UP 3.2 — Cartas Removidas da Caixa',
+        detail: `Remova 4 Neutral Artifacts (${UP32_REMOVED_ARTIFACTS.join(', ')}) e 3 Blessings de cada Deus em jogo (${Object.entries(UP32_REMOVED_BLESSINGS)
+          .slice(0, 3)
+          .map(([g, list]) => `${g.toUpperCase()}: ${list.join(', ')}`)
+          .join(' | ')}...).`,
+      },
+      {
+        id: 'up32-decks-market',
+        label: 'UP 3.2 — Baralhos Separados & Mercado 2 Face-Up',
+        detail:
+          'Guarde o Events original e o Monster Die. Use a aba "Decks UP 3.2" do app para UP Events, UP Quests (tam = jogadores + 1) e Monster Trays Níveis 1/2/3. Deixe 2 Combat Cards e 2 Neutral Artifacts face-up na mesa.',
+      },
+      {
+        id: 'up32-heroes-stats',
+        label: 'UP 3.2 — Draft de 2 Heróis & Atributos em 2',
+        detail:
+          'Cada jogador saca 2 Heróis e escolhe 1. Starting Bonus é IGNORADO. Coloque Leadership/Strength/Speed em 2 e 1 Used Action Token em Build Monument.',
+      },
+    );
+  }
+
   return items;
 }
 
 export function createInitialCompetitiveMatch(
   config: CompetitiveSetupConfig,
   matchId: string,
+  rng: RngPort = FALLBACK_DETERMINISTIC_RNG,
 ): CompetitiveMatchState {
+  const isUp32 = config.ruleset === 'up-3.2';
   const activeRegions = getActiveRegionsForMatch(
     config.playerCount,
     config.expansions,
@@ -186,11 +242,12 @@ export function createInitialCompetitiveMatch(
     };
   }
 
+  const baseLevel = isUp32 ? 0 : 1;
   const monuments: Record<string, MonumentBoardState> = {
     zeus: {
       id: 'zeus',
       regionId: 'thessaly',
-      level: 1,
+      level: baseLevel,
       priestsPlaced: 0,
       activated: false,
       activatedByPlayerId: null,
@@ -199,7 +256,7 @@ export function createInitialCompetitiveMatch(
     athena: {
       id: 'athena',
       regionId: 'attica',
-      level: 1,
+      level: baseLevel,
       priestsPlaced: 0,
       activated: false,
       activatedByPlayerId: null,
@@ -208,7 +265,7 @@ export function createInitialCompetitiveMatch(
     hermes: {
       id: 'hermes',
       regionId: 'acarnania',
-      level: 1,
+      level: baseLevel,
       priestsPlaced: 0,
       activated: false,
       activatedByPlayerId: null,
@@ -220,32 +277,46 @@ export function createInitialCompetitiveMatch(
     monuments[config.messeniaGod] = {
       id: config.messeniaGod,
       regionId: 'messenia',
-      level: 1,
+      level: isUp32 ? 3 : 1,
       priestsPlaced: 0,
       activated: false,
       activatedByPlayerId: null,
       activationTokensLeft: 3,
+      isMesseniaActive: isUp32,
     };
   }
 
   const players = config.players.map((p) => {
     const hero = HERO_CATALOG.find((h) => h.id === p.heroId);
-    const boost = hero?.initialStatBoost;
+    const boost = isUp32 ? undefined : hero?.initialStatBoost;
+    const baseStat = isUp32 ? 2 : 1;
     return {
       id: p.id,
       name: p.name,
       color: p.color,
       heroId: p.heroId,
-      leadership: 1 + (boost?.leadership ?? 0),
-      strength: 1 + (boost?.strength ?? 0),
-      speed: 1 + (boost?.speed ?? 0),
+      leadership: baseStat + (boost?.leadership ?? 0),
+      strength: baseStat + (boost?.strength ?? 0),
+      speed: baseStat + (boost?.speed ?? 0),
       injuries: 0,
-      priestsPool: p.heroId === 'cleito' ? 1 : 0,
+      priestsPool: !isUp32 && p.heroId === 'cleito' ? 1 : 0,
       monstersSlain: 0,
-      gloryTokens: p.heroId === 'perseus' ? 1 : 0,
-      usedSpecialActions: [],
+      gloryTokens: !isUp32 && p.heroId === 'perseus' ? 1 : 0,
+      usedSpecialActions: isUp32 ? (['build-monument'] as const) : ([] as const),
     };
   });
+
+  const activeMonumentIds = Object.keys(monuments) as MonumentId[];
+  const up32Market = isUp32
+    ? createInitialUp32Market(
+        config.playerCount,
+        config.useAtlantisMap,
+        config.useTroyMap,
+        activeMonumentIds,
+        config.selectedMonsterIds,
+        rng,
+      )
+    : null;
 
   return {
     matchId,
@@ -269,6 +340,9 @@ export function createInitialCompetitiveMatch(
     templesTrackBuilt: 0,
     blessingDraftPending: false,
     setupChecklistDone: [],
-    eventLog: [`Partida iniciada (${config.playerCount} jogadores · Ruleset: ${config.ruleset}).`],
+    eventLog: [
+      `Partida iniciada (${config.playerCount} jogadores · Ruleset: ${isUp32 ? 'Unofficial Patch 3.2' : 'Oficial'}).`,
+    ],
+    up32Market,
   };
 }
