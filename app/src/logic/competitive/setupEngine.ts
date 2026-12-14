@@ -51,12 +51,12 @@ export function validateCompetitiveSetup(config: CompetitiveSetupConfig): SetupV
     errors.push(`Deus selecionado para Messenia inválido: ${config.messeniaGod}.`);
   }
 
-  if (config.playerCount >= 5 && !config.expansions.includes('dark-ages')) {
-    warnings.push('Partidas de 5–6 jogadores ativam automaticamente o mapa de Atlantis (Dark Ages).');
+  if (config.playerCount >= 5 && !config.useAtlantisMap) {
+    warnings.push('Em 5–6 jogadores normalmente recomenda-se ativar o mapa de Atlantis.');
   }
 
-  if (config.playerCount === 6 && !config.expansions.includes('troy')) {
-    warnings.push('Partidas de 6 jogadores ativam automaticamente o mapa de Troad / City of Steel.');
+  if (config.playerCount === 6 && !config.useTroyMap) {
+    warnings.push('Em 6 jogadores normalmente recomenda-se ativar o mapa de Troy (Troad).');
   }
 
   if (config.playerCount === 2 && config.ruleset === 'official') {
@@ -85,11 +85,13 @@ export function generateSetupChecklist(config: CompetitiveSetupConfig): readonly
       id: 'board-side',
       label: 'Tabuleiro & Extensões de Mapa',
       detail:
-        config.playerCount >= 6 || config.expansions.includes('troy')
-          ? 'Use o lado Competitivo + extensões Atlantis (oeste) e Troad / Troy (leste).'
-          : config.playerCount >= 5 || config.expansions.includes('dark-ages')
-            ? 'Use o lado Competitivo + extensão Atlantis (oeste).'
-            : 'Use o lado Competitivo padrão (19 Regiões em 5 Lands).',
+        config.useAtlantisMap && config.useTroyMap
+          ? 'Use o tabuleiro Base (19 Regiões) + extensões Atlantis (roxo, direita inferior) e Troy/Troad (direita superior) = 26 Regiões.'
+          : config.useAtlantisMap
+            ? 'Use o tabuleiro Base + extensão Atlantis (22 Regiões).'
+            : config.useTroyMap
+              ? 'Use o tabuleiro Base + extensão Troy/Troad (23 Regiões).'
+              : 'Use apenas o tabuleiro Base Competitivo (19 Regiões em 5 Lands).',
     },
     {
       id: 'temples-track',
@@ -117,20 +119,44 @@ export function generateSetupChecklist(config: CompetitiveSetupConfig): readonly
     },
   ];
 
-  if (config.expansions.includes('troy')) {
+  if (config.optionalModules.includes('army-upgrades')) {
     items.push({
       id: 'troy-upgrades',
-      label: 'City of Steel — Army Upgrades & Walls of Troy',
+      label: 'Habilidades de Exército (Army Upgrade Boards)',
       detail:
-        'Posicione os 6 Army Upgrade Boards e lembre: quem controla Troy tem +1 DEF em todos os Hoplitas e limite de mão 5.',
+        'Distribua os 6 Army Upgrade Boards (Tier 1 + 2 escolhas Tier 2). Controlar Troy concede +1 DEF e limite de mão 5.',
     });
   }
 
-  if (config.expansions.includes('apollo')) {
+  if (config.optionalModules.includes('orichalkum-constructs')) {
+    items.push({
+      id: 'orichalkum-constructs',
+      label: 'Orichalkum & Constructs',
+      detail: 'Prepare os tokens de Orichalkum e o baralho de 10 Constructs próximo ao tabuleiro.',
+    });
+  }
+
+  if (config.optionalModules.includes('chiron-training')) {
+    items.push({
+      id: 'chiron-training',
+      label: "Chiron's Training Cards",
+      detail: 'Deixe as 6 cartas de treinamento de Chiron acessíveis para os Heróis.',
+    });
+  }
+
+  if (config.optionalModules.includes('apollo-muses') || config.expansions.includes('apollo')) {
     items.push({
       id: 'apollo-muses',
       label: 'Apollo — 9 Muses',
       detail: 'Embaralhe as 9 Muse Cards próximas ao tabuleiro de Apollo.',
+    });
+  }
+
+  if (config.selectedMonsterIds.length > 0) {
+    items.push({
+      id: 'monsters-selected',
+      label: `Monstros Selecionados (${config.selectedMonsterIds.length})`,
+      detail: `Separe as bandejas e cartas de evento dos monstros: ${config.selectedMonsterIds.join(', ')}.`,
     });
   }
 
@@ -141,7 +167,12 @@ export function createInitialCompetitiveMatch(
   config: CompetitiveSetupConfig,
   matchId: string,
 ): CompetitiveMatchState {
-  const activeRegions = getActiveRegionsForMatch(config.playerCount, config.expansions);
+  const activeRegions = getActiveRegionsForMatch(
+    config.playerCount,
+    config.expansions,
+    config.useAtlantisMap,
+    config.useTroyMap,
+  );
   const regions: Record<string, RegionBoardState> = {};
 
   for (const region of activeRegions) {
@@ -221,6 +252,11 @@ export function createInitialCompetitiveMatch(
     ruleset: config.ruleset,
     playerCount: config.playerCount,
     expansions: [...config.expansions],
+    useAtlantisMap: config.useAtlantisMap,
+    useTroyMap: config.useTroyMap,
+    optionalModules: [...config.optionalModules],
+    selectedMonsterIds: [...config.selectedMonsterIds],
+    selectedQuests: [...config.selectedQuests],
     messeniaGod: config.messeniaGod,
     roundNumber: 1,
     activePlayerIndex: 0,

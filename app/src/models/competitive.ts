@@ -14,6 +14,14 @@ export type SpecialActionId =
   | 'hunt'
   | 'build-monument';
 
+export type OptionalModuleId =
+  | 'army-upgrades'
+  | 'orichalkum-constructs'
+  | 'chiron-training'
+  | 'additional-combat-cards'
+  | 'apollo-muses'
+  | 'terrain-3d';
+
 export interface CompetitivePlayerConfig {
   readonly id: string;
   readonly name: string;
@@ -25,6 +33,11 @@ export interface CompetitiveSetupConfig {
   readonly ruleset: RulesetId;
   readonly playerCount: 2 | 3 | 4 | 5 | 6;
   readonly expansions: readonly ExpansionId[];
+  readonly useAtlantisMap: boolean;
+  readonly useTroyMap: boolean;
+  readonly optionalModules: readonly OptionalModuleId[];
+  readonly selectedMonsterIds: readonly string[];
+  readonly selectedQuests: readonly string[];
   readonly messeniaGod: MonumentId | null;
   readonly players: readonly CompetitivePlayerConfig[];
 }
@@ -81,6 +94,11 @@ export interface CompetitiveMatchState {
   readonly ruleset: RulesetId;
   readonly playerCount: 2 | 3 | 4 | 5 | 6;
   readonly expansions: readonly ExpansionId[];
+  readonly useAtlantisMap: boolean;
+  readonly useTroyMap: boolean;
+  readonly optionalModules: readonly OptionalModuleId[];
+  readonly selectedMonsterIds: readonly string[];
+  readonly selectedQuests: readonly string[];
   readonly messeniaGod: MonumentId | null;
   readonly roundNumber: number;
   readonly activePlayerIndex: number;

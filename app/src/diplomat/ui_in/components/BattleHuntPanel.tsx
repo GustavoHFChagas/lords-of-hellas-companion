@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BattleSideInput } from '../../../models/competitive';
 import type { CombatCardSpec, HeroId, HeroSpec, MonsterSpec } from '../../../models/entities';
 import {
@@ -8,10 +8,15 @@ import {
   WEAPON_LABELS,
   type MonsterDieResult,
 } from '../../../controllers/competitiveController';
-import { HeroCrest, WeaponIcon, WoundRewardBadge } from './HellasArtwork';
 import {
-  Swords,
-  Skull,
+  getMonsterArtPath,
+  HeroCrest,
+  LohBattleIcon,
+  LohMonsterIcon,
+  WeaponIcon,
+  WoundRewardBadge,
+} from './HellasArtwork';
+import {
   Dices,
   AlertOctagon,
   RotateCcw,
@@ -26,6 +31,10 @@ interface BattleHuntPanelProps {
   readonly heroes: readonly HeroSpec[];
   readonly monsters: readonly MonsterSpec[];
   readonly combatCards: readonly CombatCardSpec[];
+  readonly initialSubMode?: 'hunt' | 'battle';
+  readonly initialHeroStrength?: number;
+  readonly initialHeroInjuries?: number;
+  readonly matchMonsterIds?: readonly string[];
   readonly onRecordMonsterSlain?: (monsterName: string) => void;
 }
 
@@ -49,26 +58,62 @@ export function BattleHuntPanel({
   heroes,
   monsters,
   combatCards,
+  initialSubMode = 'hunt',
+  initialHeroStrength,
+  initialHeroInjuries,
+  matchMonsterIds,
   onRecordMonsterSlain,
 }: BattleHuntPanelProps) {
-  const [subMode, setSubMode] = useState<'hunt' | 'battle'>('hunt');
+  const hasMatchMonsters = (matchMonsterIds?.length ?? 0) > 0;
+  const [subMode, setSubMode] = useState<'hunt' | 'battle'>(initialSubMode);
+  const [onlyMatchMonsters, setOnlyMatchMonsters] = useState<boolean>(hasMatchMonsters);
   const [attacker, setAttacker] = useState<BattleSideInput>(() => createDefaultSide('leonidas', 3));
   const [defender, setDefender] = useState<BattleSideInput>(() => createDefaultSide('achilles', 3));
 
-  const [selectedMonsterId, setSelectedMonsterId] = useState<string>('minotaur');
-  const [heroStrength, setHeroStrength] = useState<number>(2);
-  const [heroInjuriesBefore, setHeroInjuriesBefore] = useState<number>(0);
+  const visibleMonsters = useMemo(() => {
+    if (!onlyMatchMonsters || !matchMonsterIds || matchMonsterIds.length === 0) {
+      return monsters;
+    }
+    const filtered = monsters.filter((m) => matchMonsterIds.includes(m.id));
+    return filtered.length > 0 ? filtered : monsters;
+  }, [monsters, matchMonsterIds, onlyMatchMonsters]);
+
+  const [selectedMonsterId, setSelectedMonsterId] = useState<string>(() => {
+    if (matchMonsterIds && matchMonsterIds.length > 0) {
+      return matchMonsterIds.includes('minotaur') ? 'minotaur' : (matchMonsterIds[0] ?? 'minotaur');
+    }
+    return 'minotaur';
+  });
+  const [heroStrength, setHeroStrength] = useState<number>(initialHeroStrength ?? 2);
+  const [heroInjuriesBefore, setHeroInjuriesBefore] = useState<number>(initialHeroInjuries ?? 0);
   const [injuriesTaken, setInjuriesTaken] = useState<number>(0);
   const [endedBySpecialOrRetreat, setEndedBySpecialOrRetreat] = useState<boolean>(false);
   const [slotStates, setSlotStates] = useState<Record<string, SlotMarkState>>({});
   const [slainRecorded, setSlainRecorded] = useState<boolean>(false);
   const [lastDie, setLastDie] = useState<MonsterDieResult | null>(null);
 
+  useEffect(() => {
+    setSubMode(initialSubMode);
+  }, [initialSubMode]);
+
+  useEffect(() => {
+    if (typeof initialHeroStrength === 'number') {
+      setHeroStrength(Math.max(1, Math.min(5, initialHeroStrength)));
+    }
+  }, [initialHeroStrength]);
+
+  useEffect(() => {
+    if (typeof initialHeroInjuries === 'number') {
+      setHeroInjuriesBefore(Math.max(0, Math.min(3, initialHeroInjuries)));
+    }
+  }, [initialHeroInjuries]);
+
   const battleResult = useMemo(() => calculateBattle(attacker, defender), [attacker, defender]);
   const selectedMonster = useMemo(
-    () => monsters.find((m) => m.id === selectedMonsterId) ?? monsters[0],
-    [monsters, selectedMonsterId],
+    () => visibleMonsters.find((m) => m.id === selectedMonsterId) ?? visibleMonsters[0] ?? monsters[0],
+    [visibleMonsters, monsters, selectedMonsterId],
   );
+  const effectiveMonsterId = selectedMonster?.id ?? selectedMonsterId;
 
   const priorWoundSlotIds = useMemo(
     () =>
@@ -89,7 +134,7 @@ export function BattleHuntPanel({
   const detailedHunt = useMemo(
     () =>
       calculateDetailedHunt({
-        monsterId: selectedMonsterId,
+        monsterId: effectiveMonsterId,
         heroStrength,
         priorWoundSlotIds,
         newWoundSlotIds,
@@ -99,7 +144,7 @@ export function BattleHuntPanel({
         ruleset: 'official',
       }),
     [
-      selectedMonsterId,
+      effectiveMonsterId,
       heroStrength,
       priorWoundSlotIds,
       newWoundSlotIds,
@@ -188,25 +233,25 @@ export function BattleHuntPanel({
         <button
           type="button"
           onClick={() => setSubMode('hunt')}
-          className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl font-display text-sm font-bold transition ${
+          className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl font-display text-lg font-bold uppercase tracking-wider transition ${
             subMode === 'hunt'
               ? 'bg-gradient-to-r from-red-700 via-red-600 to-amber-600 text-white shadow-lg shadow-red-900/40'
               : 'hellas-panel text-stone-300 hover:border-red-500/50'
           }`}
         >
-          <Skull className="h-4 w-4" />
+          <LohMonsterIcon className="h-5 w-5" />
           Assistente de Caçada (Hunt)
         </button>
         <button
           type="button"
           onClick={() => setSubMode('battle')}
-          className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl font-display text-sm font-bold transition ${
+          className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl font-display text-lg font-bold uppercase tracking-wider transition ${
             subMode === 'battle'
               ? 'hellas-btn-gold'
               : 'hellas-panel text-stone-300 hover:border-[#D4A14A]/60'
           }`}
         >
-          <Swords className="h-4 w-4" />
+          <LohBattleIcon className="h-5 w-5" />
           Calculadora de Batalha
         </button>
       </div>
@@ -220,18 +265,31 @@ export function BattleHuntPanel({
           <div className="hellas-panel rounded-2xl p-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1 text-xs sm:col-span-2">
-                <span className="font-semibold uppercase tracking-wider text-[#F0CC7B]">
-                  1. Escolha o Monstro da Caçada
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold uppercase tracking-wider text-[#F0CC7B]">
+                    1. Escolha o Monstro da Caçada
+                  </span>
+                  {hasMatchMonsters && (
+                    <button
+                      type="button"
+                      onClick={() => setOnlyMatchMonsters((v) => !v)}
+                      className="rounded border border-orange-500/40 bg-orange-950/35 px-2 py-0.5 text-[10px] font-bold uppercase text-orange-200 hover:border-orange-400"
+                    >
+                      {onlyMatchMonsters
+                        ? `Da Mesa (${visibleMonsters.length}) · Ver Todos 15`
+                        : `Todos os 15 · Filtrar Mesa (${matchMonsterIds?.length ?? 0})`}
+                    </button>
+                  )}
+                </div>
                 <select
-                  value={selectedMonsterId}
+                  value={effectiveMonsterId}
                   onChange={(e) => {
                     setSelectedMonsterId(e.target.value);
                     resetHuntBoard();
                   }}
                   className="min-h-[44px] w-full rounded-xl border border-[#D4A14A]/40 bg-[#120e0c] px-3 text-sm font-semibold text-amber-50"
                 >
-                  {monsters.map((m) => (
+                  {visibleMonsters.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name} {m.ptBrName && m.ptBrName !== m.name ? `(${m.ptBrName})` : ''} —{' '}
                       {m.woundsToKill} Ferimentos [{m.source.toUpperCase()}]
@@ -305,96 +363,108 @@ export function BattleHuntPanel({
             </div>
           </div>
 
-          {/* Trilha Interativa Real de Ferimentos do Monstro */}
-          <div className="hellas-panel rounded-2xl p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-base font-bold text-[#F0CC7B]">
-                  2. Ficha de Ferimentos — {selectedMonster.name}{' '}
-                  {selectedMonster.ptBrName && selectedMonster.ptBrName !== selectedMonster.name
-                    ? `(${selectedMonster.ptBrName})`
-                    : ''}
-                </h3>
-                <p className="text-xs text-stone-400">
-                  Toque em cada slot para alternar:{' '}
-                  <span className="text-stone-300">Intacto</span> →{' '}
-                  <span className="font-semibold text-red-400">Causado NESTA Caçada</span> →{' '}
-                  <span className="font-semibold text-amber-400">Ferimento Anterior</span>
-                </p>
+          {/* Trilha Interativa Real de Ferimentos do Monstro + Arte Real da Ficha */}
+          <div className="loh-monster-frame rounded-xl p-4">
+            <div className="mb-3 grid gap-4 md:grid-cols-[220px_1fr]">
+              <div className="overflow-hidden rounded-lg border border-orange-500/50 bg-[#090b0e] shadow-xl">
+                <img
+                  src={getMonsterArtPath(selectedMonster.id)}
+                  alt={selectedMonster.name}
+                  className="h-44 w-full object-cover object-center md:h-full"
+                />
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={keepWoundsForNextRound}
-                  className="min-h-[36px] rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
-                >
-                  Fixar p/ Próx. Caçada
-                </button>
-                <button
-                  type="button"
-                  onClick={resetHuntBoard}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-stone-700 bg-stone-900 px-2.5 text-xs text-stone-300 hover:text-white"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Limpar
-                </button>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-              {selectedMonster.woundSlots.map((slot, idx) => {
-                const st = slotStates[slot.id] ?? 'intact';
-                const cardStyle =
-                  st === 'this-hunt'
-                    ? 'border-red-400 bg-gradient-to-br from-red-900/80 via-red-950/90 to-[#1f0b0b] text-white shadow-lg shadow-red-950/60 ring-2 ring-red-400/50'
-                    : st === 'prior'
-                      ? 'border-amber-500/50 bg-amber-950/35 text-amber-200/85'
-                      : 'border-stone-700/80 bg-[#14100d] text-stone-200 hover:border-[#D4A14A]/70';
-
-                return (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    onClick={() => cycleSlotState(slot.id)}
-                    className={`flex flex-col items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${cardStyle}`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-1">
-                      <span className="inline-flex items-center gap-1.5 font-hud text-sm font-bold uppercase">
-                        <WeaponIcon
-                          weapon={slot.weapon}
-                          className={`h-5 w-5 ${
-                            slot.reward === 'priest'
-                              ? 'text-sky-300'
-                              : slot.reward === 'artifact'
-                                ? 'text-amber-300'
-                                : 'text-stone-200'
-                          }`}
-                        />
-                        {WEAPON_LABELS[slot.weapon]}
-                      </span>
-                      <span className="font-hud text-xs opacity-70">#{idx + 1}</span>
-                    </div>
-
-                    <WoundRewardBadge reward={slot.reward} />
-
-                    <span
-                      className={`w-full rounded-md px-2 py-0.5 text-center text-[10px] font-bold uppercase tracking-wider ${
-                        st === 'this-hunt'
-                          ? 'bg-red-500 text-white'
-                          : st === 'prior'
-                            ? 'bg-amber-500/25 text-amber-200'
-                            : 'bg-stone-800/80 text-stone-400'
-                      }`}
+              <div className="flex flex-col justify-between">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-2xl font-bold uppercase text-[#F0CC7B]">
+                      2. {selectedMonster.name}{' '}
+                      {selectedMonster.ptBrName && selectedMonster.ptBrName !== selectedMonster.name
+                        ? `(${selectedMonster.ptBrName})`
+                        : ''}
+                    </h3>
+                    <p className="font-rules text-xs text-stone-300">
+                      Toque em cada slot para alternar:{' '}
+                      <span className="text-stone-300">Intacto</span> →{' '}
+                      <span className="font-semibold text-orange-400">Causado NESTA Caçada</span> →{' '}
+                      <span className="font-semibold text-amber-400">Ferimento Anterior</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={keepWoundsForNextRound}
+                      className="min-h-[36px] rounded-md border border-amber-500/45 bg-amber-500/15 px-2.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
                     >
-                      {st === 'this-hunt'
-                        ? '✓ Dano NESTA Caçada'
+                      Fixar p/ Próx. Caçada
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetHuntBoard}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-stone-700 bg-[#101318] px-2.5 text-xs text-stone-300 hover:text-white"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Limpar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {selectedMonster.woundSlots.map((slot, idx) => {
+                    const st = slotStates[slot.id] ?? 'intact';
+                    const cardStyle =
+                      st === 'this-hunt'
+                        ? 'border-orange-400 bg-gradient-to-br from-red-900/90 via-red-950/95 to-[#1f0b0b] text-white shadow-lg shadow-red-950/60 ring-2 ring-orange-400/60'
                         : st === 'prior'
-                          ? '● Ferimento Anterior'
-                          : 'Intacto (Toque p/ Ferir)'}
-                    </span>
-                  </button>
-                );
-              })}
+                          ? 'border-amber-500/50 bg-amber-950/35 text-amber-200/85'
+                          : 'border-stone-700/80 bg-[#0d1014] text-stone-200 hover:border-[#F0CC7B]/70';
+
+                    return (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        onClick={() => cycleSlotState(slot.id)}
+                        className={`flex flex-col items-start justify-between gap-2 rounded-lg border p-2.5 text-left transition ${cardStyle}`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span className="inline-flex items-center gap-1.5 font-hud text-base font-bold uppercase">
+                            <WeaponIcon
+                              weapon={slot.weapon}
+                              className={`h-5 w-5 ${
+                                slot.reward === 'priest'
+                                  ? 'text-sky-300'
+                                  : slot.reward === 'artifact'
+                                    ? 'text-amber-300'
+                                    : 'text-stone-200'
+                              }`}
+                            />
+                            {WEAPON_LABELS[slot.weapon]}
+                          </span>
+                          <span className="font-hud text-xs opacity-70">#{idx + 1}</span>
+                        </div>
+
+                        <WoundRewardBadge reward={slot.reward} />
+
+                        <span
+                          className={`w-full rounded px-2 py-0.5 text-center text-[10px] font-bold uppercase tracking-wider ${
+                            st === 'this-hunt'
+                              ? 'bg-orange-500 text-[#0b0d10]'
+                              : st === 'prior'
+                                ? 'bg-amber-500/25 text-amber-200'
+                                : 'bg-stone-800/80 text-stone-400'
+                          }`}
+                        >
+                          {st === 'this-hunt'
+                            ? '✓ Dano NESTA Caçada'
+                            : st === 'prior'
+                              ? '● Ferimento Anterior'
+                              : 'Intacto'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Resumo dos Ferimentos Causados */}

@@ -2,16 +2,25 @@ import { useMemo, useState } from 'react';
 import type {
   CompetitivePlayerConfig,
   CompetitiveSetupConfig,
+  OptionalModuleId,
   PlayerColor,
 } from '../../../models/competitive';
-import type { HeroId, HeroSpec, MonumentId } from '../../../models/entities';
+import type { HeroId, HeroSpec, MonsterSpec, MonumentId } from '../../../models/entities';
 import type { ExpansionId } from '../../../models/ruleset';
 import { validateSetup } from '../../../controllers/competitiveController';
-import { HeroCrest } from './HellasArtwork';
-import { AlertTriangle, CheckCircle2, Play, ArrowLeft } from 'lucide-react';
+import {
+  getMonsterArtPath,
+  HeroCrest,
+  LohHelmIcon,
+  LohMonsterIcon,
+  LohMonumentIcon,
+  LohQuestIcon,
+} from './HellasArtwork';
+import { AlertTriangle, CheckCircle2, Play, ArrowLeft, Map as MapIcon } from 'lucide-react';
 
 interface SetupWizardProps {
   readonly heroes: readonly HeroSpec[];
+  readonly monsters: readonly MonsterSpec[];
   readonly onStartMatch: (config: CompetitiveSetupConfig) => void;
   readonly onCancel: () => void;
 }
@@ -34,13 +43,72 @@ const DEFAULT_HEROES: readonly HeroId[] = [
   'hector',
 ];
 
+const BASE_MONSTER_IDS: readonly string[] = [
+  'chimera',
+  'cyclops',
+  'sphinx',
+  'minotaur',
+  'hydra',
+  'medusa',
+  'cerberus',
+];
+
+const QUEST_OPTIONS: readonly { readonly name: string; readonly source: string }[] = [
+  { name: 'Golden Fleece', source: 'Base' },
+  { name: 'Calydonian Hunt', source: 'Base' },
+  { name: 'Saving Prometheus', source: 'Base' },
+  { name: 'Aid to Atlas', source: 'Base' },
+  { name: 'Cattle of Geryon', source: 'Base' },
+  { name: 'Orpheus in Underworld', source: 'Base' },
+  { name: 'Apples of Hesperides', source: 'Base' },
+  { name: 'Labyrinth of Crete', source: 'Base' },
+  { name: 'Saving Persephone', source: 'Atlantis' },
+  { name: 'Graeae', source: 'Atlantis' },
+  { name: "Pirithous' Wedding", source: 'Atlantis' },
+  { name: 'Walls of Troy', source: 'Troy' },
+  { name: 'Finding Omphalos', source: 'Kronos' },
+];
+
 const EXPANSION_OPTIONS: readonly { id: ExpansionId; label: string; note: string }[] = [
-  { id: 'leonidas', label: 'Leonidas (KSE)', note: 'Herói com +1 Força/Casualty' },
-  { id: 'dark-ages', label: 'Dark Ages + Atlantis', note: '5p, Poseidon/Hades/Hephaestus' },
-  { id: 'troy', label: 'City of Steel (Troy)', note: '6p, Hector, Army Upgrades' },
-  { id: 'apollo', label: 'Lord of the Sun (Apollo)', note: '9 Muses + Apollo Monument' },
+  { id: 'leonidas', label: 'Leonidas (KSE)', note: 'Herói +1 Força/Casualty' },
+  { id: 'dark-ages', label: 'Dark Ages', note: 'Poseidon, Hades, Hephaestus, Typhon, Python' },
+  { id: 'troy', label: 'City of Steel (Troy)', note: 'Hector, Satyr, Arachne, Troy' },
+  { id: 'apollo', label: 'Lord of the Sun (Apollo)', note: 'Apollo Monument + 9 Muses' },
   { id: 'atlas', label: 'Atlas', note: 'Hesperides Garden / Overload' },
   { id: 'kronos', label: 'Kronos (Cassandra)', note: 'Hero Cassandra' },
+];
+
+const OPTIONAL_MODULE_OPTIONS: readonly { id: OptionalModuleId; label: string; note: string }[] = [
+  {
+    id: 'army-upgrades',
+    label: 'Habilidades de Exército (Army Upgrades)',
+    note: '6 tabuleiros Tier 1 / Tier 2 (City of Steel)',
+  },
+  {
+    id: 'orichalkum-constructs',
+    label: 'Orichalkum & Constructs',
+    note: 'Tokens de Orichalkum + 10 cartas Construct',
+  },
+  {
+    id: 'chiron-training',
+    label: "Chiron's Training Cards",
+    note: '6 cartas especiais de treinamento',
+  },
+  {
+    id: 'additional-combat-cards',
+    label: '+6 Cartas de Combate (Dark Ages)',
+    note: 'Sudden Strike, Final Charge, Tactical Withdrawal...',
+  },
+  {
+    id: 'apollo-muses',
+    label: '9 Musas de Apollo',
+    note: 'Cartas de Musas + movimento no mapa',
+  },
+  {
+    id: 'terrain-3d',
+    label: 'Expansão de Terreno 3D',
+    note: 'Cidades, Templos e Monumentos físicos em 3D',
+  },
 ];
 
 const MESSENIA_OPTIONS: readonly { id: MonumentId | null; label: string }[] = [
@@ -52,9 +120,20 @@ const MESSENIA_OPTIONS: readonly { id: MonumentId | null; label: string }[] = [
   { id: 'atlas', label: 'Atlas (Hesperides Garden / Overload)' },
 ];
 
-export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps) {
+export function SetupWizard({ heroes, monsters, onStartMatch, onCancel }: SetupWizardProps) {
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4 | 5 | 6>(3);
+  const [useAtlantisMap, setUseAtlantisMap] = useState<boolean>(false);
+  const [useTroyMap, setUseTroyMap] = useState<boolean>(false);
   const [expansions, setExpansions] = useState<ExpansionId[]>(['leonidas']);
+  const [optionalModules, setOptionalModules] = useState<OptionalModuleId[]>([
+    'additional-combat-cards',
+  ]);
+  const [selectedMonsterIds, setSelectedMonsterIds] = useState<string[]>([...BASE_MONSTER_IDS]);
+  const [selectedQuests, setSelectedQuests] = useState<string[]>([
+    'Golden Fleece',
+    'Calydonian Hunt',
+    'Saving Prometheus',
+  ]);
   const [messeniaGod, setMesseniaGod] = useState<MonumentId | null>(null);
   const [players, setPlayers] = useState<CompetitivePlayerConfig[]>([
     { id: 'p1', name: 'Jogador 1', color: 'red', heroId: 'leonidas' },
@@ -64,6 +143,9 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
 
   const handlePlayerCountChange = (count: 2 | 3 | 4 | 5 | 6) => {
     setPlayerCount(count);
+    // Padrão oficial: Atlantis entra em 5-6p; Troy entra em 6p (mas o usuário pode alterar livremente!)
+    setUseAtlantisMap(count >= 5);
+    setUseTroyMap(count >= 6);
     setPlayers((prev) => {
       const next = [...prev];
       while (next.length < count) {
@@ -83,6 +165,24 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
     setExpansions((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const toggleOptionalModule = (id: OptionalModuleId) => {
+    setOptionalModules((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const toggleMonster = (id: string) => {
+    setSelectedMonsterIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const toggleQuest = (name: string) => {
+    setSelectedQuests((prev) =>
+      prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name],
+    );
+  };
+
   const updatePlayer = (index: number, patch: Partial<CompetitivePlayerConfig>) => {
     setPlayers((prev) => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
@@ -92,39 +192,55 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
       ruleset: 'official',
       playerCount,
       expansions,
+      useAtlantisMap,
+      useTroyMap,
+      optionalModules,
+      selectedMonsterIds,
+      selectedQuests,
       messeniaGod,
       players,
     }),
-    [playerCount, expansions, messeniaGod, players],
+    [
+      playerCount,
+      expansions,
+      useAtlantisMap,
+      useTroyMap,
+      optionalModules,
+      selectedMonsterIds,
+      selectedQuests,
+      messeniaGod,
+      players,
+    ],
   );
 
   const validation = useMemo(() => validateSetup(config), [config]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="font-hud text-xs font-bold uppercase tracking-widest text-cyan-300">
-            Modo Competitivo · Fase 1
+            Modo Competitivo · Configuração Completa da Mesa
           </p>
-          <h2 className="font-display text-2xl font-bold text-[#E6C27A]">
+          <h2 className="font-display text-3xl font-bold uppercase text-[#F0CC7B]">
             Configurar Nova Partida
           </h2>
         </div>
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 text-xs font-semibold text-slate-300 hover:border-[#C89B54]/50"
+          className="hellas-panel inline-flex min-h-[42px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B]"
         >
           <ArrowLeft className="h-4 w-4" />
           Voltar
         </button>
       </div>
 
-      {/* 1. Jogadores */}
-      <section className="hellas-panel rounded-2xl p-4">
-        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#F0CC7B]">
-          1. Número de Jogadores
+      {/* 1. Jogadores + Mapas Extras (Atlantis / Troy) */}
+      <section className="hellas-panel rounded-xl p-4">
+        <h3 className="mb-3 flex items-center gap-2 font-display text-xl font-bold uppercase text-[#F0CC7B]">
+          <MapIcon className="h-5 w-5 text-cyan-400" />
+          1. Jogadores &amp; Extensões de Mapa
         </h3>
         <div className="grid grid-cols-5 gap-2">
           {([2, 3, 4, 5, 6] as const).map((count) => (
@@ -132,23 +248,79 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
               key={count}
               type="button"
               onClick={() => handlePlayerCountChange(count)}
-              className={`min-h-[48px] rounded-xl border font-hud text-lg font-bold transition ${
+              className={`min-h-[48px] rounded-lg border font-hud text-2xl font-bold transition ${
                 playerCount === count
                   ? 'hellas-btn-gold border-[#F0CC7B]'
-                  : 'border-stone-700 bg-[#120e0c] text-stone-300 hover:border-[#D4A14A]/60'
+                  : 'border-stone-700 bg-[#0d1014] text-stone-300 hover:border-[#F0CC7B]/60'
               }`}
             >
               {count}P
             </button>
           ))}
         </div>
+
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setUseAtlantisMap((v) => !v)}
+            className={`flex items-center justify-between rounded-lg border p-3 text-left transition ${
+              useAtlantisMap
+                ? 'border-purple-400 bg-purple-950/50 text-purple-100'
+                : 'border-stone-800 bg-[#0d1014] text-stone-400 hover:border-stone-600'
+            }`}
+          >
+            <div>
+              <p className="font-display text-lg font-bold uppercase">
+                Mapa de Atlantis (+3 Regiões)
+              </p>
+              <p className="font-rules text-xs opacity-80">
+                Padrão oficial em 5–6 jogadores (North/South Atlantis + The Factory)
+              </p>
+            </div>
+            <span
+              className={`rounded px-2 py-0.5 font-hud text-sm font-bold uppercase ${
+                useAtlantisMap ? 'bg-purple-400 text-[#0b0d10]' : 'bg-stone-800 text-stone-400'
+              }`}
+            >
+              {useAtlantisMap ? 'ATIVO' : 'OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setUseTroyMap((v) => !v)}
+            className={`flex items-center justify-between rounded-lg border p-3 text-left transition ${
+              useTroyMap
+                ? 'border-amber-400 bg-amber-950/45 text-amber-100'
+                : 'border-stone-800 bg-[#0d1014] text-stone-400 hover:border-stone-600'
+            }`}
+          >
+            <div>
+              <p className="font-display text-lg font-bold uppercase">
+                Mapa de Troy / Troad (+4 Regiões)
+              </p>
+              <p className="font-rules text-xs opacity-80">
+                Padrão oficial em 6 jogadores (Troy, Mysia, Lesbos, Ionia)
+              </p>
+            </div>
+            <span
+              className={`rounded px-2 py-0.5 font-hud text-sm font-bold uppercase ${
+                useTroyMap ? 'bg-amber-400 text-[#0b0d10]' : 'bg-stone-800 text-stone-400'
+              }`}
+            >
+              {useTroyMap ? 'ATIVO' : 'OFF'}
+            </span>
+          </button>
+        </div>
       </section>
 
-      {/* 2. Expansões & Deus em Messenia */}
-      <section className="hellas-panel rounded-2xl p-4">
-        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#F0CC7B]">
-          2. Expansões &amp; Monumento Ativo em Messenia
+      {/* 2. Expansões, Módulos Opcionais & Deus em Messenia */}
+      <section className="hellas-panel rounded-xl p-4">
+        <h3 className="mb-3 flex items-center gap-2 font-display text-xl font-bold uppercase text-[#F0CC7B]">
+          <LohMonumentIcon className="h-5 w-5 text-[#F0CC7B]" />
+          2. Expansões, Habilidades de Exército &amp; Módulos Opcionais
         </h3>
+
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {EXPANSION_OPTIONS.map((exp) => {
             const active = expansions.includes(exp.id);
@@ -157,21 +329,45 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
                 key={exp.id}
                 type="button"
                 onClick={() => toggleExpansion(exp.id)}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-lg border p-2.5 text-left transition ${
                   active
-                    ? 'border-cyan-400/70 bg-cyan-950/40 text-cyan-100'
-                    : 'border-stone-800 bg-[#120e0c] text-stone-300 hover:border-[#D4A14A]/50'
+                    ? 'border-cyan-400/75 bg-cyan-950/40 text-cyan-100'
+                    : 'border-stone-800 bg-[#0d1014] text-stone-300 hover:border-[#F0CC7B]/50'
                 }`}
               >
-                <p className="text-sm font-semibold">{exp.label}</p>
-                <p className="mt-0.5 text-xs text-stone-400">{exp.note}</p>
+                <p className="font-display text-base font-bold uppercase">{exp.label}</p>
+                <p className="font-rules text-[11px] text-stone-400">{exp.note}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="mb-2 mt-4 font-display text-base font-bold uppercase tracking-wider text-amber-300">
+          Módulos Opcionais Ativos na Mesa
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {OPTIONAL_MODULE_OPTIONS.map((mod) => {
+            const active = optionalModules.includes(mod.id);
+            return (
+              <button
+                key={mod.id}
+                type="button"
+                onClick={() => toggleOptionalModule(mod.id)}
+                className={`rounded-lg border p-2.5 text-left transition ${
+                  active
+                    ? 'border-[#F0CC7B] bg-[#C99748]/20 text-amber-50'
+                    : 'border-stone-800 bg-[#0d1014] text-stone-400 hover:border-stone-600'
+                }`}
+              >
+                <p className="text-xs font-bold">{active ? '✓ ' : ''}{mod.label}</p>
+                <p className="font-rules mt-0.5 text-[11px] opacity-80">{mod.note}</p>
               </button>
             );
           })}
         </div>
 
         <div className="mt-4">
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-stone-400">
+          <label className="mb-1.5 block font-display text-base font-bold uppercase text-stone-300">
             Monumento Active Mode em Messenia (máx. 1 no Oficial)
           </label>
           <select
@@ -179,7 +375,7 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
             onChange={(e) =>
               setMesseniaGod(e.target.value ? (e.target.value as MonumentId) : null)
             }
-            className="min-h-[44px] w-full rounded-xl border border-stone-700 bg-[#120e0c] px-3 text-sm text-stone-100"
+            className="min-h-[44px] w-full rounded-lg border border-stone-700 bg-[#0d1014] px-3 text-sm text-stone-100"
           >
             {MESSENIA_OPTIONS.map((opt) => (
               <option key={opt.id ?? 'none'} value={opt.id ?? ''}>
@@ -190,16 +386,99 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
         </div>
       </section>
 
-      {/* 3. Draft de Heróis */}
-      <section className="hellas-panel rounded-2xl p-4">
-        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#F0CC7B]">
-          3. Jogadores, Cores &amp; Heróis
+      {/* 3. Monstros & Missões (Quests) na Partida */}
+      <section className="hellas-panel rounded-xl p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 font-display text-xl font-bold uppercase text-orange-300">
+            <LohMonsterIcon className="h-5 w-5 text-orange-400" />
+            3. Monstros em Jogo ({selectedMonsterIds.length}/{monsters.length})
+          </h3>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedMonsterIds([...BASE_MONSTER_IDS])}
+              className="rounded border border-stone-700 bg-[#0d1014] px-2.5 py-1 text-xs text-stone-300 hover:border-[#F0CC7B]"
+            >
+              Só 7 Base
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedMonsterIds(monsters.map((m) => m.id))}
+              className="rounded border border-orange-500/45 bg-orange-950/35 px-2.5 py-1 text-xs text-orange-200"
+            >
+              Todos (15)
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {monsters.map((m) => {
+            const active = selectedMonsterIds.includes(m.id);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => toggleMonster(m.id)}
+                className={`flex items-center gap-2 rounded-lg border p-1.5 text-left transition ${
+                  active
+                    ? 'border-orange-400 bg-orange-950/40 text-white'
+                    : 'border-stone-800 bg-[#0d1014] text-stone-500 opacity-70 hover:opacity-100'
+                }`}
+              >
+                <img
+                  src={getMonsterArtPath(m.id)}
+                  alt={m.name}
+                  className="h-9 w-9 shrink-0 rounded object-cover"
+                  loading="lazy"
+                />
+                <div className="min-w-0">
+                  <p className="truncate font-display text-sm font-bold uppercase">{m.name}</p>
+                  <p className="text-[10px] opacity-75">{m.source}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-4 border-t border-stone-800 pt-3">
+          <h4 className="mb-2 flex items-center gap-1.5 font-display text-lg font-bold uppercase text-emerald-300">
+            <LohQuestIcon className="h-4 w-4 text-emerald-400" />
+            Missões / Quests Ativas ({selectedQuests.length})
+          </h4>
+          <div className="flex flex-wrap gap-1.5">
+            {QUEST_OPTIONS.map((q) => {
+              const active = selectedQuests.includes(q.name);
+              return (
+                <button
+                  key={q.name}
+                  type="button"
+                  onClick={() => toggleQuest(q.name)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
+                    active
+                      ? 'border-emerald-400/70 bg-emerald-950/45 text-emerald-200'
+                      : 'border-stone-800 bg-[#0d1014] text-stone-400 hover:border-stone-600'
+                  }`}
+                >
+                  {active ? '✓ ' : ''}
+                  {q.name} <span className="opacity-60">({q.source})</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Draft de Heróis */}
+      <section className="hellas-panel rounded-xl p-4">
+        <h3 className="mb-3 flex items-center gap-2 font-display text-xl font-bold uppercase text-[#F0CC7B]">
+          <LohHelmIcon className="h-5 w-5 text-[#F0CC7B]" />
+          4. Jogadores, Cores &amp; Heróis
         </h3>
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {players.map((player, idx) => (
             <div
               key={player.id}
-              className="flex flex-wrap items-center gap-2.5 rounded-xl border border-stone-800 bg-[#120e0c] p-3"
+              className="flex flex-wrap items-center gap-2.5 rounded-lg border border-stone-800 bg-[#0d1014] p-2.5"
             >
               <HeroCrest heroId={player.heroId} />
               <div className="grid flex-1 gap-2 sm:grid-cols-3">
@@ -207,14 +486,14 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
                   type="text"
                   value={player.name}
                   onChange={(e) => updatePlayer(idx, { name: e.target.value })}
-                  className="min-h-[42px] rounded-lg border border-stone-700 bg-[#1a1410] px-3 text-sm text-white"
+                  className="min-h-[42px] rounded-md border border-stone-700 bg-[#15191f] px-3 text-sm text-white"
                   placeholder={`Jogador ${idx + 1}`}
                 />
 
                 <select
                   value={player.color}
                   onChange={(e) => updatePlayer(idx, { color: e.target.value as PlayerColor })}
-                  className="min-h-[42px] rounded-lg border border-stone-700 bg-[#1a1410] px-3 text-sm text-stone-200"
+                  className="min-h-[42px] rounded-md border border-stone-700 bg-[#15191f] px-3 text-sm text-stone-200"
                 >
                   {DEFAULT_COLORS.map((c) => (
                     <option key={c} value={c}>
@@ -226,7 +505,7 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
                 <select
                   value={player.heroId}
                   onChange={(e) => updatePlayer(idx, { heroId: e.target.value as HeroId })}
-                  className="min-h-[42px] rounded-lg border border-stone-700 bg-[#1a1410] px-3 text-sm text-stone-200"
+                  className="min-h-[42px] rounded-md border border-stone-700 bg-[#15191f] px-3 text-sm text-stone-200"
                 >
                   {heroes.map((h) => (
                     <option key={h.id} value={h.id}>
@@ -246,7 +525,7 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
           {validation.errors.map((err) => (
             <div
               key={err}
-              className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200"
+              className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-950/35 p-3 text-xs text-rose-200"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               <span>{err}</span>
@@ -255,7 +534,7 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
           {validation.warnings.map((warn) => (
             <div
               key={warn}
-              className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-950/35 p-3 text-xs text-amber-200"
             >
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <span>{warn}</span>
@@ -268,7 +547,7 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
         type="button"
         disabled={!validation.valid}
         onClick={() => onStartMatch(config)}
-        className="hellas-btn-gold inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 font-display text-base font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
+        className="hellas-btn-gold inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl px-6 font-display text-xl font-bold uppercase tracking-wider transition disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Play className="h-5 w-5" />
         Iniciar Partida na Mesa

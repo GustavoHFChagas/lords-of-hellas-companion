@@ -6,6 +6,7 @@ import type {
 } from '../../../models/competitive';
 import {
   applyAdjustMonumentPriests,
+  applyAdvanceTempleTrack,
   applyBuildMonument,
   applyDismissBlessingDraft,
   applyEndTurn,
@@ -18,26 +19,38 @@ import {
   importMatchJson,
   projectCompetitiveViewModel,
   queryCompendium,
+  rollOfficialMonsterDie,
+  type MonsterDieResult,
 } from '../../../controllers/competitiveController';
-import { HellasSvgMap } from './HellasSvgMap';
+import { HellasSvgMap, type MapActionHint } from './HellasSvgMap';
 import { BattleHuntPanel } from './BattleHuntPanel';
 import { CompendiumPanel } from './CompendiumPanel';
-import { HeroCrest, MONUMENT_THEME } from './HellasArtwork';
+import {
+  HeroCrest,
+  LohBattleIcon,
+  LohHelmIcon,
+  LohMonsterIcon,
+  LohMonumentIcon,
+  LohQuestIcon,
+  LohTempleIcon,
+  MONUMENT_THEME,
+} from './HellasArtwork';
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  Crown,
+  Dices,
   Download,
-  Landmark,
   Map as MapIcon,
   Redo2,
-  Swords,
   Trophy,
   Undo2,
   Upload,
+  X,
 } from 'lucide-react';
+import type { OptionalModuleId } from '../../../models/competitive';
+import type { MonumentId } from '../../../models/entities';
 
 interface CompetitiveTableProps {
   readonly state: CompetitiveMatchState;
@@ -58,15 +71,70 @@ const REGULAR_ACTIONS: readonly { id: RegularActionId; label: string }[] = [
   { id: 'hoplite-move', label: 'Hoplite Movement' },
 ];
 
-const SPECIAL_ACTIONS: readonly { id: Exclude<SpecialActionId, 'build-monument'>; label: string }[] =
-  [
-    { id: 'recruit', label: 'Recruit' },
-    { id: 'march', label: 'March' },
-    { id: 'build-temple', label: 'Build Temple' },
-    { id: 'prepare', label: 'Prepare' },
-    { id: 'usurp', label: 'Usurp' },
-    { id: 'hunt', label: 'Hunt' },
-  ];
+const SPECIAL_ACTIONS: readonly {
+  id: Exclude<SpecialActionId, 'build-monument'>;
+  label: string;
+  hintTitle: string;
+  hintInstruction: string;
+  target: 'map' | 'hunt';
+}[] = [
+  {
+    id: 'recruit',
+    label: 'Recruit',
+    hintTitle: 'Recruit (Recrutar Hoplites)',
+    hintInstruction:
+      'Toque nas suas Cidades controladas no mapa para somar Hoplites (respeitando o limite de População de cada Região).',
+    target: 'map',
+  },
+  {
+    id: 'march',
+    label: 'March',
+    hintTitle: 'March (Mover Exércitos & Combate)',
+    hintInstruction:
+      'Mova seus Hoplites pelo mapa (ou embarque via mar com Poseidon/Portos). Se entrar em Região inimiga, abra a Calculadora de Batalha abaixo.',
+    target: 'map',
+  },
+  {
+    id: 'build-temple',
+    label: 'Build Temple',
+    hintTitle: 'Build Temple (Templo Construído)',
+    hintInstruction:
+      'O marcador de Templos já avançou no Track! Agora toque na Região controlada com Shrine para ativar o Temple e role o Monster Die se aplicável.',
+    target: 'map',
+  },
+  {
+    id: 'prepare',
+    label: 'Prepare',
+    hintTitle: 'Prepare (Reorganizar & Comprar Cartas)',
+    hintInstruction:
+      'Compre Combat Cards conforme o número de Lands/Cities ou reorganize forças no mapa. Toque em qualquer Região para atualizar Hoplites ou Heróis.',
+    target: 'map',
+  },
+  {
+    id: 'usurp',
+    label: 'Usurp',
+    hintTitle: 'Usurp (Usurpar Controle / Priest)',
+    hintInstruction:
+      'Selecione no mapa a Região alvo para tomar controle, mover Priests ou trocar o dono conforme o efeito da ação Usurp.',
+    target: 'map',
+  },
+  {
+    id: 'hunt',
+    label: 'Hunt',
+    hintTitle: 'Hunt (Caçada ao Monstro)',
+    hintInstruction: 'Abra o Assistente de Caçada para marcar ferimentos e recompensas.',
+    target: 'hunt',
+  },
+];
+
+const OPTIONAL_MODULE_LABELS: Record<OptionalModuleId, string> = {
+  'army-upgrades': 'Army Upgrades',
+  'orichalkum-constructs': 'Orichalkum & Constructs',
+  'chiron-training': "Chiron's Training",
+  'additional-combat-cards': '+6 Combat Cards',
+  'apollo-muses': 'Apollo Muses',
+  'terrain-3d': 'Terrain 3D',
+};
 
 export function CompetitiveTable({
   state,
@@ -80,11 +148,69 @@ export function CompetitiveTable({
   const [tab, setTab] = useState<TableTab>('table');
   const [showSetupChecklist, setShowSetupChecklist] = useState(state.roundNumber === 1);
   const [importError, setImportError] = useState<string | null>(null);
+  const [mapActionHint, setMapActionHint] = useState<MapActionHint | null>(null);
+  const [combatInitialMode, setCombatInitialMode] = useState<'hunt' | 'battle'>('hunt');
+  const [monsterPhasePrompt, setMonsterPhasePrompt] = useState<string | null>(null);
+  const [postBuildMonsterDie, setPostBuildMonsterDie] = useState<MonsterDieResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const vm = useMemo(() => projectCompetitiveViewModel(state), [state]);
   const catalogs = useMemo(() => queryCompendium(''), []);
   const activePlayer = state.players[state.activePlayerIndex];
+
+  const optionalModules = state.optionalModules ?? [];
+  const selectedMonsterIds = state.selectedMonsterIds ?? [];
+  const selectedQuests = state.selectedQuests ?? [];
+  const useAtlantisMap = state.useAtlantisMap ?? state.playerCount >= 5;
+  const useTroyMap = state.useTroyMap ?? state.playerCount >= 6;
+
+  const handleSpecialActionClick = (action: (typeof SPECIAL_ACTIONS)[number]) => {
+    const alreadyUsed = activePlayer?.usedSpecialActions.includes(action.id) ?? false;
+    let next = applySpecialAction(state, action.id);
+
+    if (alreadyUsed) {
+      onCommitState(next);
+      return;
+    }
+
+    if (action.id === 'build-temple') {
+      next = applyAdvanceTempleTrack(next);
+      onCommitState(next);
+      setMapActionHint({
+        actionId: action.id,
+        title: `${action.hintTitle} · Track ${next.templesTrackBuilt}/${next.templesTrackMax}`,
+        instruction: next.blessingDraftPending
+          ? `Templo #${next.templesTrackBuilt} atingiu SLOT VERMELHO (execute o Blessing Draft)! Toque na Região controlada com Shrine para marcar o Temple e role o Monster Die abaixo se desejar.`
+          : action.hintInstruction,
+        showMonsterDie: true,
+      });
+      setTab('map');
+      return;
+    }
+
+    onCommitState(next);
+
+    if (action.target === 'hunt') {
+      setCombatInitialMode('hunt');
+      setTab('combat');
+      return;
+    }
+
+    setMapActionHint({
+      actionId: action.id,
+      title: action.hintTitle,
+      instruction: action.hintInstruction,
+      showBattleShortcut: action.id === 'march',
+    });
+    setTab('map');
+  };
+
+  const handleBuildMonumentClick = (monumentId: MonumentId) => {
+    const next = applyBuildMonument(state, monumentId);
+    onCommitState(next);
+    setMonsterPhasePrompt(monumentId.toUpperCase());
+    setPostBuildMonsterDie(null);
+  };
 
   const handleExport = () => {
     const json = exportMatchJson(state);
@@ -263,13 +389,63 @@ export function CompetitiveTable({
         ))}
       </div>
 
+      {/* Faixa compacta de Configuração da Mesa (Mapas, Módulos, Monstros & Quests) */}
+      <div className="hellas-panel flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-3.5 py-2.5 text-[11px] text-stone-300">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[#F0CC7B]">
+          <MapIcon className="h-3.5 w-3.5" />
+          Mapas: Grécia Base
+          {useAtlantisMap ? ' + Atlântida' : ''}
+          {useTroyMap ? ' + Tróia' : ''}
+        </span>
+
+        {optionalModules.length > 0 && (
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <LohHelmIcon className="h-3.5 w-3.5 text-cyan-300" />
+            <strong className="text-cyan-200">Módulos:</strong>
+            {optionalModules.map((mod) => (
+              <span
+                key={mod}
+                className="rounded border border-cyan-500/35 bg-cyan-950/40 px-1.5 py-0.5 text-[10px] text-cyan-100"
+              >
+                {OPTIONAL_MODULE_LABELS[mod] ?? mod}
+              </span>
+            ))}
+          </span>
+        )}
+
+        {selectedMonsterIds.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-orange-200">
+            <LohMonsterIcon className="h-3.5 w-3.5 text-orange-400" />
+            <strong>{selectedMonsterIds.length} Monstros:</strong>{' '}
+            <span className="text-stone-300">
+              {selectedMonsterIds
+                .slice(0, 4)
+                .map((id) => catalogs.monsters.find((m) => m.id === id)?.name ?? id)
+                .join(', ')}
+              {selectedMonsterIds.length > 4 ? ` +${selectedMonsterIds.length - 4}` : ''}
+            </span>
+          </span>
+        )}
+
+        {selectedQuests.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-amber-200">
+            <LohQuestIcon className="h-3.5 w-3.5 text-amber-400" />
+            <strong>{selectedQuests.length} Quests:</strong>{' '}
+            <span className="text-stone-300">
+              {selectedQuests.slice(0, 3).join(', ')}
+              {selectedQuests.length > 3 ? ` +${selectedQuests.length - 3}` : ''}
+            </span>
+          </span>
+        )}
+      </div>
+
       {/* Navegação interna */}
       <nav className="grid grid-cols-4 gap-2">
         {(
           [
-            { id: 'table', label: 'Mesa & Turno', icon: Landmark },
-            { id: 'map', label: 'Mapa SVG', icon: MapIcon },
-            { id: 'combat', label: 'Caçada/Batalha', icon: Swords },
+            { id: 'table', label: 'Mesa & Turno', icon: LohMonumentIcon },
+            { id: 'map', label: 'Mapa Real', icon: MapIcon },
+            { id: 'combat', label: 'Caçada/Batalha', icon: LohBattleIcon },
             { id: 'compendium', label: 'FAQ/Regras', icon: BookOpen },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -362,9 +538,13 @@ export function CompetitiveTable({
                 })}
               </div>
 
-              <h3 className="pt-2 font-display text-sm font-bold text-[#F0CC7B]">
-                2. Special Action (Used Action Tokens)
+              <h3 className="pt-2 font-display text-lg font-bold uppercase text-[#F0CC7B]">
+                2. Special Action (Ação Guiada + Token)
               </h3>
+              <p className="text-[11px] text-stone-400">
+                Toque para marcar o token e abrir automaticamente o Mapa guiado, Templo/Monster Die
+                ou Caçada.
+              </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {SPECIAL_ACTIONS.map((a) => {
                   const used = activePlayer.usedSpecialActions.includes(a.id);
@@ -372,7 +552,7 @@ export function CompetitiveTable({
                     <button
                       key={a.id}
                       type="button"
-                      onClick={() => onCommitState(applySpecialAction(state, a.id))}
+                      onClick={() => handleSpecialActionClick(a)}
                       className={`min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition ${
                         used
                           ? 'border-rose-500/45 bg-rose-950/45 text-rose-300 line-through'
@@ -398,14 +578,56 @@ export function CompetitiveTable({
             {/* Monumentos temáticos por Deus */}
             <div className="hellas-panel space-y-3 rounded-2xl p-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-sm font-bold text-[#F0CC7B]">
+                <h3 className="flex items-center gap-1.5 font-display text-lg font-bold uppercase text-[#F0CC7B]">
+                  <LohMonumentIcon className="h-4 w-4" />
                   Monumentos &amp; Build Monument
                 </h3>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300">
-                  <Crown className="h-3.5 w-3.5" />
+                  <LohTempleIcon className="h-3.5 w-3.5" />
                   Templos: {state.templesTrackBuilt}/{state.templesTrackMax}
                 </span>
               </div>
+
+              {monsterPhasePrompt && (
+                <div className="loh-monster-frame rounded-xl p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-display text-base font-bold uppercase text-orange-300">
+                        Fase dos Monstros — Pós Build {monsterPhasePrompt}
+                      </p>
+                      <p className="text-[11px] text-stone-200">
+                        Role o Monster Die para cada Monstro ativo no mapa agora!
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMonsterPhasePrompt(null);
+                        setPostBuildMonsterDie(null);
+                      }}
+                      className="rounded border border-stone-700 p-1 text-stone-400 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPostBuildMonsterDie(rollOfficialMonsterDie())}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-red-700 to-orange-600 px-3 text-xs font-bold text-white"
+                    >
+                      <Dices className="h-4 w-4" />
+                      Rolar Monster Die
+                    </button>
+                    {postBuildMonsterDie && (
+                      <span className="rounded border border-orange-400/50 bg-black/55 px-2.5 py-1 text-xs text-orange-100">
+                        <strong>{postBuildMonsterDie.label}:</strong>{' '}
+                        {postBuildMonsterDie.instruction}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-2.5">
                 {Object.values(state.monuments).map((mon) => {
@@ -419,7 +641,7 @@ export function CompetitiveTable({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <p className="font-display text-sm font-bold uppercase text-[#FAF2E1]">
+                          <p className="font-display text-base font-bold uppercase text-[#FAF2E1]">
                             <span className="mr-1.5">{theme.glyph}</span>
                             {mon.id} · Nível {mon.level}/5
                           </p>
@@ -452,7 +674,7 @@ export function CompetitiveTable({
                           <button
                             type="button"
                             disabled={mon.level >= 5}
-                            onClick={() => onCommitState(applyBuildMonument(state, mon.id))}
+                            onClick={() => handleBuildMonumentClick(mon.id)}
                             className="hellas-btn-gold min-h-[34px] rounded-lg px-2.5 text-xs font-bold disabled:opacity-35"
                           >
                             Build +1
@@ -563,13 +785,19 @@ export function CompetitiveTable({
         </div>
       )}
 
-      {/* ABA 2: MAPA SVG */}
+      {/* ABA 2: MAPA REAL */}
       {tab === 'map' && (
         <HellasSvgMap
           state={state}
           activeRegions={vm.activeRegions}
           monsters={catalogs.monsters}
           landMeta={vm.landMeta}
+          actionHint={mapActionHint}
+          onDismissHint={() => setMapActionHint(null)}
+          onOpenBattle={() => {
+            setCombatInitialMode('battle');
+            setTab('combat');
+          }}
           onUpdateRegion={(regionId, patch) =>
             onCommitState(applyUpdateRegion(state, regionId, patch))
           }
@@ -582,6 +810,10 @@ export function CompetitiveTable({
           heroes={catalogs.heroes}
           monsters={catalogs.monsters}
           combatCards={catalogs.combatCards}
+          initialSubMode={combatInitialMode}
+          initialHeroStrength={activePlayer?.strength}
+          initialHeroInjuries={activePlayer?.injuries}
+          matchMonsterIds={selectedMonsterIds}
           onRecordMonsterSlain={
             activePlayer
               ? () =>

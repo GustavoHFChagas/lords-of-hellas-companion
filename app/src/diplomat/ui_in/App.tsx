@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Swords,
-  Compass,
   Sun,
   SunDim,
-  Layers,
   WifiOff,
   Wifi,
   Download,
   Smartphone,
-  Play,
   BookOpen,
   RotateCcw,
-  Skull,
   ArrowLeft,
 } from 'lucide-react';
+import {
+  LohBattleIcon,
+  LohHelmIcon,
+  LohMonsterIcon,
+  LohMonumentIcon,
+  LohQuestIcon,
+} from './components/HellasArtwork';
 import type { CompetitiveMatchState, CompetitiveSetupConfig } from '../../models/competitive';
 import {
   getInitialPwaStatus,
@@ -219,7 +221,7 @@ export function App() {
           <p className="font-hud text-[11px] font-bold uppercase tracking-[0.26em] text-cyan-300">
             Companion Oficial de Mesa · Cyber-Mitologia Helênica
           </p>
-          <h1 className="font-display text-2xl font-bold tracking-wider text-[#F0CC7B] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-4xl">
+          <h1 className="font-display text-4xl font-bold uppercase tracking-wider text-[#F0CC7B] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-5xl">
             LORDS OF HELLAS
           </h1>
           {screen === 'hub' && (
@@ -252,11 +254,13 @@ export function App() {
                 className="group relative overflow-hidden rounded-2xl border border-[#F0CC7B]/70 bg-gradient-to-br from-[#3a2510] via-[#24170c] to-[#140d09] p-4 text-left shadow-xl transition hover:-translate-y-0.5 hover:border-[#F0CC7B]"
               >
                 <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#F0CC7B] to-[#B67E26] text-[#140e09] shadow-md">
-                  <Play className="h-5 w-5" />
+                  <LohHelmIcon className="h-6 w-6" />
                 </div>
-                <p className="font-display text-sm font-bold text-[#F0CC7B]">Nova Partida</p>
+                <p className="font-display text-xl font-bold uppercase text-[#F0CC7B]">
+                  Nova Partida
+                </p>
                 <p className="mt-0.5 text-xs text-stone-300">
-                  Setup 2–6p, Mapa SVG &amp; Monitor de Vitórias
+                  Setup 2–6p, Atlantis/Troy, Mapa Real &amp; Módulos
                 </p>
               </button>
 
@@ -269,7 +273,9 @@ export function App() {
                   <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/50">
                     <RotateCcw className="h-5 w-5" />
                   </div>
-                  <p className="font-display text-sm font-bold text-cyan-200">Continuar Mesa</p>
+                  <p className="font-display text-xl font-bold uppercase text-cyan-200">
+                    Continuar Mesa
+                  </p>
                   <p className="mt-0.5 text-xs text-stone-300">
                     Rodada {matchState.roundNumber} · {matchState.playerCount}P (Salvo Offline)
                   </p>
@@ -277,9 +283,11 @@ export function App() {
               ) : (
                 <div className="rounded-2xl border border-stone-800 bg-[#17120f]/75 p-4 text-left text-stone-500">
                   <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-stone-600">
-                    <Layers className="h-5 w-5" />
+                    <LohMonumentIcon className="h-5 w-5" />
                   </div>
-                  <p className="font-display text-sm font-bold text-stone-400">Sem Save Ativo</p>
+                  <p className="font-display text-xl font-bold uppercase text-stone-400">
+                    Sem Save Ativo
+                  </p>
                   <p className="mt-0.5 text-xs">Autosave automático em IndexedDB</p>
                 </div>
               )}
@@ -290,9 +298,9 @@ export function App() {
                 className="group relative overflow-hidden rounded-2xl border border-red-500/60 bg-gradient-to-br from-red-950/90 via-[#2a1010] to-[#160b0b] p-4 text-left shadow-xl transition hover:-translate-y-0.5 hover:border-red-400"
               >
                 <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-red-500/25 text-red-300 ring-1 ring-red-400/50">
-                  <Skull className="h-5 w-5" />
+                  <LohMonsterIcon className="h-6 w-6" />
                 </div>
-                <p className="font-display text-sm font-bold text-red-200">
+                <p className="font-display text-xl font-bold uppercase text-red-200">
                   Caçada &amp; Batalha
                 </p>
                 <p className="mt-0.5 text-xs text-stone-300">
@@ -308,7 +316,7 @@ export function App() {
                 <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50">
                   <BookOpen className="h-5 w-5" />
                 </div>
-                <p className="font-display text-sm font-bold text-emerald-200">
+                <p className="font-display text-xl font-bold uppercase text-emerald-200">
                   Compêndio &amp; FAQ
                 </p>
                 <p className="mt-0.5 text-xs text-stone-300">
@@ -370,6 +378,7 @@ export function App() {
         {screen === 'setup' && (
           <SetupWizard
             heroes={vm.heroes}
+            monsters={catalogs.monsters}
             onStartMatch={handleStartMatch}
             onCancel={() => setScreen('hub')}
           />
@@ -432,11 +441,11 @@ export function App() {
 
       <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#D4A14A]/20 pt-4 text-xs text-stone-400">
         <span className="inline-flex items-center gap-1.5">
-          <Swords className="h-3.5 w-3.5 text-[#D4A14A]" />
+          <LohBattleIcon className="h-4 w-4 text-[#D4A14A]" />
           Lords of Hellas Companion · Arquitetura Diplomática
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <Compass className="h-3.5 w-3.5 text-cyan-400" />
+          <LohQuestIcon className="h-4 w-4 text-cyan-400" />
           PWA Offline-First · Android · iOS · Desktop
         </span>
       </footer>
