@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Shield,
   Swords,
@@ -9,11 +9,18 @@ import {
   Map as MapIcon,
   Users,
   WifiOff,
+  Wifi,
+  Download,
+  Smartphone,
 } from 'lucide-react';
 import {
+  getInitialPwaStatus,
   getWakeLockCapability,
   loadHubViewModel,
+  requestAppInstall,
   setWakeLockEnabled,
+  watchPwaStatus,
+  type PwaRuntimeStatus,
 } from '../../controllers/appController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
 
@@ -32,11 +39,19 @@ export function App() {
   const wakeLockAvailable = useMemo(() => getWakeLockCapability(), []);
   const [activeTab, setActiveTab] = useState<ActiveTab>('modes');
   const [wakeLockOn, setWakeLockOn] = useState(false);
+  const [pwaStatus, setPwaStatus] = useState<PwaRuntimeStatus>(() => getInitialPwaStatus());
+
+  useEffect(() => watchPwaStatus(setPwaStatus), []);
 
   const handleToggleWakeLock = async () => {
     const next = !wakeLockOn;
     const result = await setWakeLockEnabled(next);
     setWakeLockOn(result);
+  };
+
+  const handleInstallApp = async () => {
+    await requestAppInstall();
+    setPwaStatus(getInitialPwaStatus());
   };
 
   return (
@@ -46,22 +61,55 @@ export function App() {
           <div>
             <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
               <Shield className="h-4 w-4 text-[#C89B54]" />
-              <span>PWA Offline-First · Fase 0 Bootstrap</span>
+              <span>PWA Offline-First · Android · iOS · Desktop</span>
             </div>
             <h1 className="font-display text-2xl font-bold tracking-wide text-[#E6C27A] sm:text-3xl">
               Lords of Hellas — Companion
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-slate-300">
-              Assistente de mesa para Linux &amp; Android construído em Arquitetura Diplomática:
+              Assistente de mesa para Linux, Android e iOS construído em Arquitetura Diplomática:
               Competitivo, Unofficial Patch 3.2, Campanha Solo Oficial, Kronos A.I. Extinction,
               Automa 1.1 e AGÔN.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300">
-              <WifiOff className="h-3.5 w-3.5" />
-              Pronto p/ Offline
+            {pwaStatus.canInstallPrompt && !pwaStatus.isStandalone && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E6C27A] bg-[#C89B54] px-3.5 py-2 text-xs font-bold text-[#0C0E13] shadow-lg transition hover:bg-[#E6C27A]"
+              >
+                <Download className="h-4 w-4" />
+                Instalar App
+              </button>
+            )}
+
+            {pwaStatus.isStandalone && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-200">
+                <Smartphone className="h-3.5 w-3.5" />
+                Modo App
+              </span>
+            )}
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium ${
+                pwaStatus.isOnline
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+              }`}
+            >
+              {pwaStatus.isOnline ? (
+                <>
+                  <Wifi className="h-3.5 w-3.5" />
+                  Cache Offline Pronto
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3.5 w-3.5" />
+                  Offline Ativo
+                </>
+              )}
             </span>
 
             {wakeLockAvailable && (
@@ -80,6 +128,13 @@ export function App() {
             )}
           </div>
         </div>
+
+        {pwaStatus.isIosSafari && !pwaStatus.isStandalone && (
+          <div className="mt-4 rounded-xl border border-cyan-400/30 bg-cyan-950/30 px-3.5 py-2.5 text-xs text-cyan-200">
+            <strong>Instalar no iOS (Safari):</strong> toque no botão <em>Compartilhar</em> e
+            selecione <em>Adicionar à Tela de Início</em> para abrir em tela cheia e jogar offline.
+          </div>
+        )}
 
         <nav className="mt-5 flex flex-wrap gap-2 border-t border-slate-800 pt-4">
           <button
@@ -233,7 +288,7 @@ export function App() {
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Compass className="h-3.5 w-3.5 text-cyan-400" />
-          Instalável via Chrome (Linux &amp; Android)
+          Instalável no Android, iOS e Desktop
         </span>
       </footer>
     </div>
