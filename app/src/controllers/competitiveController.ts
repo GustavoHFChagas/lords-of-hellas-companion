@@ -27,8 +27,13 @@ import {
 } from '../logic/competitive/turnEngine';
 import { resolveBattle } from '../logic/competitive/battleEngine';
 import {
+  evaluateDetailedHunt,
   evaluateHuntProgress,
   rollMonsterDie,
+  WEAPON_LABELS,
+  WOUND_REWARD_LABELS,
+  type DetailedHuntInput,
+  type DetailedHuntResult,
   type HuntPreview,
   type MonsterDieResult,
 } from '../logic/competitive/huntEngine';
@@ -48,7 +53,11 @@ export type {
   SetupValidationResult,
   MonsterDieResult,
   HuntPreview,
+  DetailedHuntInput,
+  DetailedHuntResult,
 };
+
+export { WEAPON_LABELS, WOUND_REWARD_LABELS };
 
 const COMPETITIVE_SESSION_ID = 'competitive-active-match';
 
@@ -150,6 +159,10 @@ export function calculateHunt(
   newWounds: number,
 ): HuntPreview | null {
   return evaluateHuntProgress(monsterId, heroStrength, currentWounds, newWounds);
+}
+
+export function calculateDetailedHunt(input: DetailedHuntInput): DetailedHuntResult | null {
+  return evaluateDetailedHunt(input);
 }
 
 export function rollOfficialMonsterDie(): MonsterDieResult {

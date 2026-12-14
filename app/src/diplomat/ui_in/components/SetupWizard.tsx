@@ -7,6 +7,7 @@ import type {
 import type { HeroId, HeroSpec, MonumentId } from '../../../models/entities';
 import type { ExpansionId } from '../../../models/ruleset';
 import { validateSetup } from '../../../controllers/competitiveController';
+import { HeroCrest } from './HellasArtwork';
 import { AlertTriangle, CheckCircle2, Play, ArrowLeft } from 'lucide-react';
 
 interface SetupWizardProps {
@@ -121,8 +122,8 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
       </div>
 
       {/* 1. Jogadores */}
-      <section className="rounded-2xl border border-slate-800 bg-[#151922] p-4">
-        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#E6C27A]">
+      <section className="hellas-panel rounded-2xl p-4">
+        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#F0CC7B]">
           1. Número de Jogadores
         </h3>
         <div className="grid grid-cols-5 gap-2">
@@ -133,8 +134,8 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
               onClick={() => handlePlayerCountChange(count)}
               className={`min-h-[48px] rounded-xl border font-hud text-lg font-bold transition ${
                 playerCount === count
-                  ? 'border-[#E6C27A] bg-[#C89B54] text-[#0C0E13]'
-                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-[#C89B54]/50'
+                  ? 'hellas-btn-gold border-[#F0CC7B]'
+                  : 'border-stone-700 bg-[#120e0c] text-stone-300 hover:border-[#D4A14A]/60'
               }`}
             >
               {count}P
@@ -144,8 +145,8 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
       </section>
 
       {/* 2. Expansões & Deus em Messenia */}
-      <section className="rounded-2xl border border-slate-800 bg-[#151922] p-4">
-        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#E6C27A]">
+      <section className="hellas-panel rounded-2xl p-4">
+        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#F0CC7B]">
           2. Expansões &amp; Monumento Ativo em Messenia
         </h3>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -158,19 +159,19 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
                 onClick={() => toggleExpansion(exp.id)}
                 className={`rounded-xl border p-3 text-left transition ${
                   active
-                    ? 'border-cyan-400/70 bg-cyan-500/10 text-cyan-100'
-                    : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-600'
+                    ? 'border-cyan-400/70 bg-cyan-950/40 text-cyan-100'
+                    : 'border-stone-800 bg-[#120e0c] text-stone-300 hover:border-[#D4A14A]/50'
                 }`}
               >
                 <p className="text-sm font-semibold">{exp.label}</p>
-                <p className="mt-0.5 text-xs text-slate-400">{exp.note}</p>
+                <p className="mt-0.5 text-xs text-stone-400">{exp.note}</p>
               </button>
             );
           })}
         </div>
 
         <div className="mt-4">
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-stone-400">
             Monumento Active Mode em Messenia (máx. 1 no Oficial)
           </label>
           <select
@@ -178,7 +179,7 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
             onChange={(e) =>
               setMesseniaGod(e.target.value ? (e.target.value as MonumentId) : null)
             }
-            className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-sm text-slate-200"
+            className="min-h-[44px] w-full rounded-xl border border-stone-700 bg-[#120e0c] px-3 text-sm text-stone-100"
           >
             {MESSENIA_OPTIONS.map((opt) => (
               <option key={opt.id ?? 'none'} value={opt.id ?? ''}>
@@ -190,47 +191,50 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
       </section>
 
       {/* 3. Draft de Heróis */}
-      <section className="rounded-2xl border border-slate-800 bg-[#151922] p-4">
-        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#E6C27A]">
+      <section className="hellas-panel rounded-2xl p-4">
+        <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-[#F0CC7B]">
           3. Jogadores, Cores &amp; Heróis
         </h3>
         <div className="space-y-3">
           {players.map((player, idx) => (
             <div
               key={player.id}
-              className="grid gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:grid-cols-3"
+              className="flex flex-wrap items-center gap-2.5 rounded-xl border border-stone-800 bg-[#120e0c] p-3"
             >
-              <input
-                type="text"
-                value={player.name}
-                onChange={(e) => updatePlayer(idx, { name: e.target.value })}
-                className="min-h-[42px] rounded-lg border border-slate-700 bg-[#0C0E13] px-3 text-sm text-white"
-                placeholder={`Jogador ${idx + 1}`}
-              />
+              <HeroCrest heroId={player.heroId} />
+              <div className="grid flex-1 gap-2 sm:grid-cols-3">
+                <input
+                  type="text"
+                  value={player.name}
+                  onChange={(e) => updatePlayer(idx, { name: e.target.value })}
+                  className="min-h-[42px] rounded-lg border border-stone-700 bg-[#1a1410] px-3 text-sm text-white"
+                  placeholder={`Jogador ${idx + 1}`}
+                />
 
-              <select
-                value={player.color}
-                onChange={(e) => updatePlayer(idx, { color: e.target.value as PlayerColor })}
-                className="min-h-[42px] rounded-lg border border-slate-700 bg-[#0C0E13] px-3 text-sm text-slate-200"
-              >
-                {DEFAULT_COLORS.map((c) => (
-                  <option key={c} value={c}>
-                    Cor: {c.toUpperCase()}
-                  </option>
-                ))}
-              </select>
+                <select
+                  value={player.color}
+                  onChange={(e) => updatePlayer(idx, { color: e.target.value as PlayerColor })}
+                  className="min-h-[42px] rounded-lg border border-stone-700 bg-[#1a1410] px-3 text-sm text-stone-200"
+                >
+                  {DEFAULT_COLORS.map((c) => (
+                    <option key={c} value={c}>
+                      Cor: {c.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
 
-              <select
-                value={player.heroId}
-                onChange={(e) => updatePlayer(idx, { heroId: e.target.value as HeroId })}
-                className="min-h-[42px] rounded-lg border border-slate-700 bg-[#0C0E13] px-3 text-sm text-slate-200"
-              >
-                {heroes.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name} {h.id === 'leonidas' ? '★' : ''}
-                  </option>
-                ))}
-              </select>
+                <select
+                  value={player.heroId}
+                  onChange={(e) => updatePlayer(idx, { heroId: e.target.value as HeroId })}
+                  className="min-h-[42px] rounded-lg border border-stone-700 bg-[#1a1410] px-3 text-sm text-stone-200"
+                >
+                  {heroes.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name} {h.id === 'leonidas' ? '★' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           ))}
         </div>
@@ -264,7 +268,7 @@ export function SetupWizard({ heroes, onStartMatch, onCancel }: SetupWizardProps
         type="button"
         disabled={!validation.valid}
         onClick={() => onStartMatch(config)}
-        className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C89B54] px-6 font-display text-base font-bold text-[#0C0E13] shadow-lg transition hover:bg-[#E6C27A] disabled:cursor-not-allowed disabled:opacity-40"
+        className="hellas-btn-gold inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 font-display text-base font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Play className="h-5 w-5" />
         Iniciar Partida na Mesa

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Shield,
   Swords,
   Compass,
   Sun,
@@ -13,6 +12,8 @@ import {
   Play,
   BookOpen,
   RotateCcw,
+  Skull,
+  ArrowLeft,
 } from 'lucide-react';
 import type { CompetitiveMatchState, CompetitiveSetupConfig } from '../../models/competitive';
 import {
@@ -27,25 +28,51 @@ import {
 import {
   loadSavedCompetitiveMatch,
   persistCompetitiveMatch,
+  queryCompendium,
   startCompetitiveMatch,
 } from '../../controllers/competitiveController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
 import { SetupWizard } from './components/SetupWizard';
 import { CompetitiveTable } from './components/CompetitiveTable';
 import { CompendiumPanel } from './components/CompendiumPanel';
+import { BattleHuntPanel } from './components/BattleHuntPanel';
 
-type Screen = 'hub' | 'setup' | 'match' | 'compendium';
+type Screen = 'hub' | 'setup' | 'match' | 'compendium' | 'arena';
 
-const ACCENT_STYLES: Record<ModeCatalogEntry['accent'], string> = {
-  bronze: 'border-[#C89B54]/40 hover:border-[#E6C27A]/80 text-[#E6C27A]',
-  cyan: 'border-cyan-400/40 hover:border-cyan-300/80 text-cyan-300',
-  emerald: 'border-emerald-400/40 hover:border-emerald-300/80 text-emerald-300',
-  crimson: 'border-rose-400/40 hover:border-rose-300/80 text-rose-300',
-  amber: 'border-amber-400/40 hover:border-amber-300/80 text-amber-300',
+const MODE_CARD_THEMES: Record<
+  ModeCatalogEntry['accent'],
+  { readonly bar: string; readonly border: string; readonly badge: string }
+> = {
+  bronze: {
+    bar: 'from-amber-500 via-[#F0CC7B] to-amber-700',
+    border: 'border-[#D4A14A]/55 hover:border-[#F0CC7B]',
+    badge: 'border-[#F0CC7B]/60 bg-[#D4A14A]/20 text-[#F0CC7B]',
+  },
+  cyan: {
+    bar: 'from-cyan-400 via-sky-500 to-blue-600',
+    border: 'border-cyan-400/45 hover:border-cyan-300',
+    badge: 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200',
+  },
+  emerald: {
+    bar: 'from-emerald-400 via-teal-500 to-emerald-700',
+    border: 'border-emerald-400/45 hover:border-emerald-300',
+    badge: 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200',
+  },
+  crimson: {
+    bar: 'from-red-500 via-rose-600 to-amber-600',
+    border: 'border-red-500/45 hover:border-red-400',
+    badge: 'border-red-400/50 bg-red-500/20 text-red-200',
+  },
+  amber: {
+    bar: 'from-yellow-400 via-orange-500 to-red-600',
+    border: 'border-amber-400/50 hover:border-amber-300',
+    badge: 'border-amber-400/50 bg-amber-500/20 text-amber-200',
+  },
 };
 
 export function App() {
   const vm = useMemo(() => loadHubViewModel(), []);
+  const catalogs = useMemo(() => queryCompendium(''), []);
   const wakeLockAvailable = useMemo(() => getWakeLockCapability(), []);
 
   const [screen, setScreen] = useState<Screen>('hub');
@@ -118,170 +145,224 @@ export function App() {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 pb-12 pt-5 sm:px-6">
-      <header className="mb-5 rounded-2xl border border-[#C89B54]/30 bg-[#151922]/90 p-4 shadow-2xl backdrop-blur">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-300">
-              <Shield className="h-3.5 w-3.5 text-[#C89B54]" />
-              <span>PWA Offline-First · Fase 1 Competitivo</span>
-            </div>
-            <h1 className="font-display text-xl font-bold tracking-wide text-[#E6C27A] sm:text-2xl">
-              Lords of Hellas — Companion
-            </h1>
-          </div>
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-3 pb-12 pt-4 sm:px-6">
+      {/* Cabeçalho Cinematográfico com Arte Temática de Lords of Hellas */}
+      <header className="relative mb-5 overflow-hidden rounded-2xl border border-[#D4A14A]/55 shadow-2xl">
+        <img
+          src="./art/hellas-hero-banner.webp"
+          alt="Monumentos de bronze sobre o Mar Egeu — Lords of Hellas"
+          className={`w-full object-cover object-center transition-all duration-300 ${
+            screen === 'hub' ? 'h-48 sm:h-60' : 'h-28 sm:h-32'
+          }`}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0f0b09] via-[#120d0a]/65 to-[#0f0b09]/35" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0f0b09]/90 via-transparent to-[#0f0b09]/70" />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {pwaStatus.canInstallPrompt && !pwaStatus.isStandalone && (
-              <button
-                type="button"
-                onClick={handleInstallApp}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#E6C27A] bg-[#C89B54] px-3 py-1.5 text-xs font-bold text-[#0C0E13]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Instalar
-              </button>
+        {/* Barra superior de status PWA + Wake Lock */}
+        <div className="absolute right-3 top-3 flex flex-wrap items-center justify-end gap-1.5">
+          {pwaStatus.canInstallPrompt && !pwaStatus.isStandalone && (
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className="hellas-btn-gold inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Instalar App
+            </button>
+          )}
+
+          {pwaStatus.isStandalone && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 bg-black/60 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 backdrop-blur">
+              <Smartphone className="h-3.5 w-3.5" />
+              App
+            </span>
+          )}
+
+          <span
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold backdrop-blur ${
+              pwaStatus.isOnline
+                ? 'border-emerald-400/45 bg-black/60 text-emerald-300'
+                : 'border-amber-400/60 bg-amber-950/80 text-amber-200'
+            }`}
+          >
+            {pwaStatus.isOnline ? (
+              <>
+                <Wifi className="h-3.5 w-3.5" />
+                Offline Pronto
+              </>
+            ) : (
+              <>
+                <WifiOff className="h-3.5 w-3.5" />
+                Offline
+              </>
             )}
+          </span>
 
-            {pwaStatus.isStandalone && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-medium text-cyan-200">
-                <Smartphone className="h-3.5 w-3.5" />
-                App
-              </span>
-            )}
-
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                pwaStatus.isOnline
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+          {wakeLockAvailable && (
+            <button
+              type="button"
+              onClick={handleToggleWakeLock}
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold backdrop-blur transition ${
+                wakeLockOn
+                  ? 'border-[#F0CC7B] bg-[#D4A14A]/35 text-[#F0CC7B]'
+                  : 'border-stone-600/70 bg-black/60 text-stone-200'
               }`}
             >
-              {pwaStatus.isOnline ? (
-                <>
-                  <Wifi className="h-3.5 w-3.5" />
-                  Offline Pronto
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3.5 w-3.5" />
-                  Offline
-                </>
-              )}
-            </span>
-
-            {wakeLockAvailable && (
-              <button
-                type="button"
-                onClick={handleToggleWakeLock}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                  wakeLockOn
-                    ? 'border-[#E6C27A] bg-[#C89B54]/20 text-[#E6C27A]'
-                    : 'border-slate-700 bg-slate-900/70 text-slate-300'
-                }`}
-              >
-                {wakeLockOn ? <Sun className="h-3.5 w-3.5" /> : <SunDim className="h-3.5 w-3.5" />}
-                {wakeLockOn ? 'Acesa' : 'Wake'}
-              </button>
-            )}
-          </div>
+              {wakeLockOn ? <Sun className="h-3.5 w-3.5" /> : <SunDim className="h-3.5 w-3.5" />}
+              {wakeLockOn ? 'Acesa' : 'Wake'}
+            </button>
+          )}
         </div>
 
-        {pwaStatus.isIosSafari && !pwaStatus.isStandalone && (
-          <div className="mt-3 rounded-xl border border-cyan-400/30 bg-cyan-950/30 px-3 py-2 text-xs text-cyan-200">
-            <strong>iOS Safari:</strong> Compartilhar → <em>Adicionar à Tela de Início</em> para
-            tela cheia e uso offline.
-          </div>
-        )}
+        {/* Título principal sobre a arte */}
+        <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
+          <p className="font-hud text-[11px] font-bold uppercase tracking-[0.26em] text-cyan-300">
+            Companion Oficial de Mesa · Cyber-Mitologia Helênica
+          </p>
+          <h1 className="font-display text-2xl font-bold tracking-wider text-[#F0CC7B] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-4xl">
+            LORDS OF HELLAS
+          </h1>
+          {screen === 'hub' && (
+            <p className="mt-1 max-w-2xl text-xs text-stone-200 sm:text-sm">
+              Mapa interativo de 26 Regiões, Assistente de Caçada com fichas reais de ferimentos e
+              recompensas, Batalha com Leonidas, Monumentos, Multi FAQ e Teaching Mode — 100%
+              offline.
+            </p>
+          )}
+        </div>
+
+        <div className="hellas-meander absolute inset-x-0 bottom-0" />
       </header>
+
+      {pwaStatus.isIosSafari && !pwaStatus.isStandalone && (
+        <div className="mb-4 rounded-xl border border-cyan-400/40 bg-cyan-950/40 px-3.5 py-2.5 text-xs text-cyan-100">
+          <strong>Instalar no iOS (Safari):</strong> toque em <em>Compartilhar</em> →{' '}
+          <em>Adicionar à Tela de Início</em> para abrir em tela cheia e jogar offline.
+        </div>
+      )}
 
       <main className="flex-1">
         {screen === 'hub' && (
-          <div className="space-y-5">
-            {/* Ações rápidas da Fase 1 */}
-            <section className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-6">
+            {/* Ações Rápidas em Destaque */}
+            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <button
                 type="button"
                 onClick={() => setScreen('setup')}
-                className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-[#E6C27A]/70 bg-[#C89B54]/15 p-4 text-left transition hover:bg-[#C89B54]/25"
+                className="group relative overflow-hidden rounded-2xl border border-[#F0CC7B]/70 bg-gradient-to-br from-[#3a2510] via-[#24170c] to-[#140d09] p-4 text-left shadow-xl transition hover:-translate-y-0.5 hover:border-[#F0CC7B]"
               >
-                <Play className="h-7 w-7 shrink-0 text-[#E6C27A]" />
-                <div>
-                  <p className="font-display text-sm font-bold text-[#E6C27A]">
-                    Nova Partida Competitiva
-                  </p>
-                  <p className="text-xs text-slate-300">Setup 2–6p, Mapa SVG, Combate &amp; Aid</p>
+                <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#F0CC7B] to-[#B67E26] text-[#140e09] shadow-md">
+                  <Play className="h-5 w-5" />
                 </div>
+                <p className="font-display text-sm font-bold text-[#F0CC7B]">Nova Partida</p>
+                <p className="mt-0.5 text-xs text-stone-300">
+                  Setup 2–6p, Mapa SVG &amp; Monitor de Vitórias
+                </p>
               </button>
 
               {matchState ? (
                 <button
                   type="button"
                   onClick={() => setScreen('match')}
-                  className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-cyan-400/60 bg-cyan-500/15 p-4 text-left transition hover:bg-cyan-500/25"
+                  className="group relative overflow-hidden rounded-2xl border border-cyan-400/65 bg-gradient-to-br from-cyan-950/90 via-[#102430] to-[#0d141a] p-4 text-left shadow-xl transition hover:-translate-y-0.5 hover:border-cyan-300"
                 >
-                  <RotateCcw className="h-7 w-7 shrink-0 text-cyan-300" />
-                  <div>
-                    <p className="font-display text-sm font-bold text-cyan-200">
-                      Continuar Partida Salva
-                    </p>
-                    <p className="text-xs text-slate-300">
-                      Rodada {matchState.roundNumber} · {matchState.playerCount} jogadores (Offline)
-                    </p>
+                  <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/50">
+                    <RotateCcw className="h-5 w-5" />
                   </div>
+                  <p className="font-display text-sm font-bold text-cyan-200">Continuar Mesa</p>
+                  <p className="mt-0.5 text-xs text-stone-300">
+                    Rodada {matchState.roundNumber} · {matchState.playerCount}P (Salvo Offline)
+                  </p>
                 </button>
               ) : (
-                <div className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-800 bg-[#151922]/60 p-4 text-left text-slate-500">
-                  <Layers className="h-6 w-6 shrink-0" />
-                  <div>
-                    <p className="font-display text-sm font-bold">Nenhuma partida ativa</p>
-                    <p className="text-xs">Autosave automático em IndexedDB</p>
+                <div className="rounded-2xl border border-stone-800 bg-[#17120f]/75 p-4 text-left text-stone-500">
+                  <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-stone-600">
+                    <Layers className="h-5 w-5" />
                   </div>
+                  <p className="font-display text-sm font-bold text-stone-400">Sem Save Ativo</p>
+                  <p className="mt-0.5 text-xs">Autosave automático em IndexedDB</p>
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={() => setScreen('compendium')}
-                className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-left transition hover:bg-emerald-500/20"
+                onClick={() => setScreen('arena')}
+                className="group relative overflow-hidden rounded-2xl border border-red-500/60 bg-gradient-to-br from-red-950/90 via-[#2a1010] to-[#160b0b] p-4 text-left shadow-xl transition hover:-translate-y-0.5 hover:border-red-400"
               >
-                <BookOpen className="h-7 w-7 shrink-0 text-emerald-300" />
-                <div>
-                  <p className="font-display text-sm font-bold text-emerald-200">
-                    Compêndio, FAQ &amp; Teaching
-                  </p>
-                  <p className="text-xs text-slate-300">
-                    9 Heróis, 15 Monstros, 8 Monumentos, 17 Cartas
-                  </p>
+                <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-red-500/25 text-red-300 ring-1 ring-red-400/50">
+                  <Skull className="h-5 w-5" />
                 </div>
+                <p className="font-display text-sm font-bold text-red-200">
+                  Caçada &amp; Batalha
+                </p>
+                <p className="mt-0.5 text-xs text-stone-300">
+                  Ferimentos, recompensas, Leonidas &amp; Monster Die
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScreen('compendium')}
+                className="group relative overflow-hidden rounded-2xl border border-emerald-500/55 bg-gradient-to-br from-emerald-950/85 via-[#0f261e] to-[#0c1411] p-4 text-left shadow-xl transition hover:-translate-y-0.5 hover:border-emerald-400"
+              >
+                <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50">
+                  <BookOpen className="h-5 w-5" />
+                </div>
+                <p className="font-display text-sm font-bold text-emerald-200">
+                  Compêndio &amp; FAQ
+                </p>
+                <p className="mt-0.5 text-xs text-stone-300">
+                  9 Heróis, 15 Monstros, 8 Monumentos &amp; Teaching
+                </p>
               </button>
             </section>
 
-            {/* Catálogo dos 5 Modos */}
-            <section className="grid gap-4 sm:grid-cols-2">
-              {vm.modes.map((mode) => {
-                const isCompetitive = mode.id === 'competitive';
-                return (
-                  <article
-                    key={mode.id}
-                    onClick={isCompetitive ? () => setScreen('setup') : undefined}
-                    className={`rounded-2xl border bg-[#151922]/85 p-5 shadow-lg transition ${ACCENT_STYLES[mode.accent]} ${
-                      isCompetitive ? 'cursor-pointer' : 'opacity-85'
-                    }`}
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="font-hud text-xs font-bold uppercase tracking-widest opacity-90">
-                        {mode.phase}
-                      </span>
-                      <span className="rounded-full border border-current/40 bg-black/30 px-2.5 py-0.5 text-xs font-semibold">
-                        {isCompetitive ? 'Disponível' : mode.badge}
-                      </span>
-                    </div>
-                    <h2 className="font-display text-lg font-bold text-[#F5EFE0]">{mode.name}</h2>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-300">{mode.subtitle}</p>
-                  </article>
-                );
-              })}
+            {/* Catálogo dos 5 Modos do Ecossistema */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold uppercase tracking-wider text-[#F0CC7B]">
+                  Modos de Jogo &amp; Expansões
+                </h2>
+                <span className="font-hud text-xs uppercase tracking-widest text-stone-400">
+                  5 Módulos Integrados
+                </span>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                {vm.modes.map((mode) => {
+                  const isCompetitive = mode.id === 'competitive';
+                  const theme = MODE_CARD_THEMES[mode.accent];
+                  return (
+                    <article
+                      key={mode.id}
+                      onClick={isCompetitive ? () => setScreen('setup') : undefined}
+                      className={`hellas-panel relative overflow-hidden rounded-2xl border transition ${theme.border} ${
+                        isCompetitive ? 'cursor-pointer hover:-translate-y-0.5' : 'opacity-90'
+                      }`}
+                    >
+                      <div className={`h-1.5 w-full bg-gradient-to-r ${theme.bar}`} />
+                      <div className="p-5">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="font-hud text-xs font-bold uppercase tracking-widest text-stone-300">
+                            {mode.phase}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${theme.badge}`}
+                          >
+                            {isCompetitive ? 'Disponível Agora' : mode.badge}
+                          </span>
+                        </div>
+                        <h3 className="font-display text-lg font-bold text-[#FAF2E1]">
+                          {mode.name}
+                        </h3>
+                        <p className="mt-2 text-xs leading-relaxed text-stone-300">
+                          {mode.subtitle}
+                        </p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </section>
           </div>
         )}
@@ -306,18 +387,42 @@ export function App() {
           />
         )}
 
-        {screen === 'compendium' && (
+        {screen === 'arena' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-xl font-bold text-[#E6C27A]">
+              <button
+                type="button"
+                onClick={() => setScreen('hub')}
+                className="hellas-panel inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B]"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Voltar ao Hub
+              </button>
+              <span className="font-hud text-xs font-bold uppercase tracking-widest text-amber-300">
+                Acesso Rápido — Mesa Física
+              </span>
+            </div>
+            <BattleHuntPanel
+              heroes={catalogs.heroes}
+              monsters={catalogs.monsters}
+              combatCards={catalogs.combatCards}
+            />
+          </div>
+        )}
+
+        {screen === 'compendium' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-[#F0CC7B] sm:text-xl">
                 Compêndio Offline, Multi FAQ &amp; Teaching Mode
               </h2>
               <button
                 type="button"
                 onClick={() => setScreen('hub')}
-                className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-900 px-3.5 text-xs font-semibold text-slate-300 hover:text-white"
+                className="hellas-panel inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B]"
               >
-                Voltar ao Hub
+                <ArrowLeft className="h-4 w-4" />
+                Voltar
               </button>
             </div>
             <CompendiumPanel />
@@ -325,14 +430,14 @@ export function App() {
         )}
       </main>
 
-      <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-4 text-xs text-slate-500">
+      <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#D4A14A]/20 pt-4 text-xs text-stone-400">
         <span className="inline-flex items-center gap-1.5">
-          <Swords className="h-3.5 w-3.5 text-[#C89B54]" />
-          Lords of Hellas Companion · Arquitetura Diplomática (6 camadas)
+          <Swords className="h-3.5 w-3.5 text-[#D4A14A]" />
+          Lords of Hellas Companion · Arquitetura Diplomática
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Compass className="h-3.5 w-3.5 text-cyan-400" />
-          Offline PWA · Android · iOS · Desktop
+          PWA Offline-First · Android · iOS · Desktop
         </span>
       </footer>
     </div>
