@@ -9,12 +9,89 @@ export type HeroId =
   | 'cassandra'
   | 'hector';
 
+export type MonumentId =
+  | 'zeus'
+  | 'athena'
+  | 'hermes'
+  | 'poseidon'
+  | 'hades'
+  | 'hephaestus'
+  | 'apollo'
+  | 'atlas';
+
+export type WeaponSymbol = 'sword' | 'bow' | 'mace' | 'torch' | 'shield' | 'any';
+
 export interface HeroSpec {
   readonly id: HeroId;
   readonly name: string;
+  readonly ptBrName?: string;
   readonly source: 'base' | 'stretch-goal' | 'dark-ages' | 'kronos' | 'troy';
   readonly specialAbility: string;
   readonly startingBonus: string;
+  readonly initialStatBoost?: {
+    readonly leadership?: number;
+    readonly strength?: number;
+    readonly speed?: number;
+  };
   readonly errataNote?: string;
   readonly up32Note?: string;
+}
+
+export interface MonsterSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly ptBrName?: string;
+  readonly source: 'base' | 'dark-ages' | 'atlantis' | 'troy';
+  readonly woundsToKill: number;
+  readonly specialAttack: string;
+  readonly regionAttack: string;
+  readonly passive?: string;
+  readonly rewardArtifact: string;
+  readonly up32Level?: 1 | 2 | 3;
+}
+
+export interface MonumentLevelPower {
+  readonly level: number;
+  readonly title: string;
+  readonly effect: string;
+}
+
+export interface MonumentSpec {
+  readonly id: MonumentId;
+  readonly name: string;
+  readonly source: 'base' | 'dark-ages' | 'apollo' | 'atlas';
+  readonly defaultRegion: string;
+  readonly isMesseniaActiveOption: boolean;
+  readonly simpleReplaces?: 'zeus' | 'athena' | 'hermes';
+  readonly godArtifact: string;
+  readonly levels: readonly MonumentLevelPower[];
+}
+
+export interface CombatCardSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly ptBrName?: string;
+  readonly source: 'base' | 'dark-ages';
+  readonly strength: number;
+  readonly casualties: number;
+  readonly weapon: WeaponSymbol;
+  readonly huntEffect: string;
+  readonly battleEffect: string;
+}
+
+export interface FaqEntry {
+  readonly id: string;
+  readonly category: 'general' | 'actions' | 'combat' | 'hunt' | 'monuments' | 'heroes' | 'victory';
+  readonly question: string;
+  readonly answer: string;
+  readonly sourceRef: string;
+}
+
+export interface TeachingChapter {
+  readonly step: number;
+  readonly title: string;
+  readonly durationMin: number;
+  readonly summary: string;
+  readonly bulletPoints: readonly string[];
+  readonly tableTip: string;
 }

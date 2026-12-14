@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Shield,
   Swords,
@@ -6,13 +6,15 @@ import {
   Sun,
   SunDim,
   Layers,
-  Map as MapIcon,
-  Users,
   WifiOff,
   Wifi,
   Download,
   Smartphone,
+  Play,
+  BookOpen,
+  RotateCcw,
 } from 'lucide-react';
+import type { CompetitiveMatchState, CompetitiveSetupConfig } from '../../models/competitive';
 import {
   getInitialPwaStatus,
   getWakeLockCapability,
@@ -22,9 +24,17 @@ import {
   watchPwaStatus,
   type PwaRuntimeStatus,
 } from '../../controllers/appController';
+import {
+  loadSavedCompetitiveMatch,
+  persistCompetitiveMatch,
+  startCompetitiveMatch,
+} from '../../controllers/competitiveController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
+import { SetupWizard } from './components/SetupWizard';
+import { CompetitiveTable } from './components/CompetitiveTable';
+import { CompendiumPanel } from './components/CompendiumPanel';
 
-type ActiveTab = 'modes' | 'heroes' | 'regions';
+type Screen = 'hub' | 'setup' | 'match' | 'compendium';
 
 const ACCENT_STYLES: Record<ModeCatalogEntry['accent'], string> = {
   bronze: 'border-[#C89B54]/40 hover:border-[#E6C27A]/80 text-[#E6C27A]',
@@ -37,11 +47,64 @@ const ACCENT_STYLES: Record<ModeCatalogEntry['accent'], string> = {
 export function App() {
   const vm = useMemo(() => loadHubViewModel(), []);
   const wakeLockAvailable = useMemo(() => getWakeLockCapability(), []);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('modes');
+
+  const [screen, setScreen] = useState<Screen>('hub');
   const [wakeLockOn, setWakeLockOn] = useState(false);
   const [pwaStatus, setPwaStatus] = useState<PwaRuntimeStatus>(() => getInitialPwaStatus());
 
+  const [matchState, setMatchState] = useState<CompetitiveMatchState | null>(null);
+  const [undoStack, setUndoStack] = useState<CompetitiveMatchState[]>([]);
+  const [redoStack, setRedoStack] = useState<CompetitiveMatchState[]>([]);
+
   useEffect(() => watchPwaStatus(setPwaStatus), []);
+
+  useEffect(() => {
+    void loadSavedCompetitiveMatch().then((saved) => {
+      if (saved) {
+        setMatchState(saved);
+      }
+    });
+  }, []);
+
+  const commitMatchState = useCallback((next: CompetitiveMatchState) => {
+    setMatchState((prev) => {
+      if (prev) {
+        setUndoStack((u) => [...u.slice(-29), prev]);
+      }
+      return next;
+    });
+    setRedoStack([]);
+    void persistCompetitiveMatch(next);
+  }, []);
+
+  const handleStartMatch = (config: CompetitiveSetupConfig) => {
+    const fresh = startCompetitiveMatch(config);
+    setUndoStack([]);
+    setRedoStack([]);
+    setMatchState(fresh);
+    void persistCompetitiveMatch(fresh);
+    setScreen('match');
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0 || !matchState) return;
+    const previous = undoStack[undoStack.length - 1];
+    if (!previous) return;
+    setUndoStack((u) => u.slice(0, -1));
+    setRedoStack((r) => [...r, matchState]);
+    setMatchState(previous);
+    void persistCompetitiveMatch(previous);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0 || !matchState) return;
+    const next = redoStack[redoStack.length - 1];
+    if (!next) return;
+    setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((u) => [...u, matchState]);
+    setMatchState(next);
+    void persistCompetitiveMatch(next);
+  };
 
   const handleToggleWakeLock = async () => {
     const next = !wakeLockOn;
@@ -55,22 +118,17 @@ export function App() {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 pb-12 pt-6 sm:px-6">
-      <header className="mb-6 rounded-2xl border border-[#C89B54]/30 bg-[#151922]/90 p-5 shadow-2xl backdrop-blur">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 pb-12 pt-5 sm:px-6">
+      <header className="mb-5 rounded-2xl border border-[#C89B54]/30 bg-[#151922]/90 p-4 shadow-2xl backdrop-blur">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-              <Shield className="h-4 w-4 text-[#C89B54]" />
-              <span>PWA Offline-First · Android · iOS · Desktop</span>
+            <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-300">
+              <Shield className="h-3.5 w-3.5 text-[#C89B54]" />
+              <span>PWA Offline-First · Fase 1 Competitivo</span>
             </div>
-            <h1 className="font-display text-2xl font-bold tracking-wide text-[#E6C27A] sm:text-3xl">
+            <h1 className="font-display text-xl font-bold tracking-wide text-[#E6C27A] sm:text-2xl">
               Lords of Hellas — Companion
             </h1>
-            <p className="mt-1 max-w-2xl text-sm text-slate-300">
-              Assistente de mesa para Linux, Android e iOS construído em Arquitetura Diplomática:
-              Competitivo, Unofficial Patch 3.2, Campanha Solo Oficial, Kronos A.I. Extinction,
-              Automa 1.1 e AGÔN.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -78,22 +136,22 @@ export function App() {
               <button
                 type="button"
                 onClick={handleInstallApp}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E6C27A] bg-[#C89B54] px-3.5 py-2 text-xs font-bold text-[#0C0E13] shadow-lg transition hover:bg-[#E6C27A]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#E6C27A] bg-[#C89B54] px-3 py-1.5 text-xs font-bold text-[#0C0E13]"
               >
-                <Download className="h-4 w-4" />
-                Instalar App
+                <Download className="h-3.5 w-3.5" />
+                Instalar
               </button>
             )}
 
             {pwaStatus.isStandalone && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-200">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-medium text-cyan-200">
                 <Smartphone className="h-3.5 w-3.5" />
-                Modo App
+                App
               </span>
             )}
 
             <span
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
                 pwaStatus.isOnline
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
@@ -102,12 +160,12 @@ export function App() {
               {pwaStatus.isOnline ? (
                 <>
                   <Wifi className="h-3.5 w-3.5" />
-                  Cache Offline Pronto
+                  Offline Pronto
                 </>
               ) : (
                 <>
                   <WifiOff className="h-3.5 w-3.5" />
-                  Offline Ativo
+                  Offline
                 </>
               )}
             </span>
@@ -116,168 +174,154 @@ export function App() {
               <button
                 type="button"
                 onClick={handleToggleWakeLock}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                   wakeLockOn
                     ? 'border-[#E6C27A] bg-[#C89B54]/20 text-[#E6C27A]'
-                    : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-[#C89B54]/50'
+                    : 'border-slate-700 bg-slate-900/70 text-slate-300'
                 }`}
               >
-                {wakeLockOn ? <Sun className="h-4 w-4" /> : <SunDim className="h-4 w-4" />}
-                {wakeLockOn ? 'Tela Acesa' : 'Wake Lock'}
+                {wakeLockOn ? <Sun className="h-3.5 w-3.5" /> : <SunDim className="h-3.5 w-3.5" />}
+                {wakeLockOn ? 'Acesa' : 'Wake'}
               </button>
             )}
           </div>
         </div>
 
         {pwaStatus.isIosSafari && !pwaStatus.isStandalone && (
-          <div className="mt-4 rounded-xl border border-cyan-400/30 bg-cyan-950/30 px-3.5 py-2.5 text-xs text-cyan-200">
-            <strong>Instalar no iOS (Safari):</strong> toque no botão <em>Compartilhar</em> e
-            selecione <em>Adicionar à Tela de Início</em> para abrir em tela cheia e jogar offline.
+          <div className="mt-3 rounded-xl border border-cyan-400/30 bg-cyan-950/30 px-3 py-2 text-xs text-cyan-200">
+            <strong>iOS Safari:</strong> Compartilhar → <em>Adicionar à Tela de Início</em> para
+            tela cheia e uso offline.
           </div>
         )}
-
-        <nav className="mt-5 flex flex-wrap gap-2 border-t border-slate-800 pt-4">
-          <button
-            type="button"
-            onClick={() => setActiveTab('modes')}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-              activeTab === 'modes'
-                ? 'bg-[#C89B54] text-[#0C0E13]'
-                : 'bg-slate-900/80 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            <Layers className="h-4 w-4" />
-            Modos ({vm.modes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('heroes')}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-              activeTab === 'heroes'
-                ? 'bg-[#C89B54] text-[#0C0E13]'
-                : 'bg-slate-900/80 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            <Users className="h-4 w-4" />
-            Heróis ({vm.heroes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('regions')}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-              activeTab === 'regions'
-                ? 'bg-[#C89B54] text-[#0C0E13]'
-                : 'bg-slate-900/80 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            <MapIcon className="h-4 w-4" />
-            Grafo de Hellas ({vm.totalRegions} Regiões)
-          </button>
-        </nav>
       </header>
 
       <main className="flex-1">
-        {activeTab === 'modes' && (
-          <section className="grid gap-4 sm:grid-cols-2">
-            {vm.modes.map((mode) => (
-              <article
-                key={mode.id}
-                className={`rounded-2xl border bg-[#151922]/85 p-5 shadow-lg transition ${ACCENT_STYLES[mode.accent]}`}
+        {screen === 'hub' && (
+          <div className="space-y-5">
+            {/* Ações rápidas da Fase 1 */}
+            <section className="grid gap-3 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setScreen('setup')}
+                className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-[#E6C27A]/70 bg-[#C89B54]/15 p-4 text-left transition hover:bg-[#C89B54]/25"
               >
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="font-hud text-xs font-bold uppercase tracking-widest opacity-90">
-                    {mode.phase}
-                  </span>
-                  <span className="rounded-full border border-current/40 bg-black/30 px-2.5 py-0.5 text-xs font-semibold">
-                    {mode.badge}
-                  </span>
-                </div>
-                <h2 className="font-display text-lg font-bold text-[#F5EFE0]">{mode.name}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-300">{mode.subtitle}</p>
-              </article>
-            ))}
-          </section>
-        )}
-
-        {activeTab === 'heroes' && (
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {vm.heroes.map((hero) => (
-              <article
-                key={hero.id}
-                className={`rounded-2xl border p-4 ${
-                  hero.id === 'leonidas'
-                    ? 'border-[#E6C27A]/70 bg-[#1B1F2A]'
-                    : 'border-slate-800 bg-[#151922]/85'
-                }`}
-              >
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="font-display text-lg font-bold text-[#E6C27A]">{hero.name}</h2>
-                  <span className="rounded bg-slate-800 px-2 py-0.5 font-hud text-xs uppercase text-cyan-300">
-                    {hero.source}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#C89B54]">
-                  Special Ability
-                </p>
-                <p className="mt-1 text-sm text-slate-200">{hero.specialAbility}</p>
-                <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Starting Bonus
-                </p>
-                <p className="mt-0.5 text-xs text-slate-300">{hero.startingBonus}</p>
-                {hero.errataNote && (
-                  <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">
-                    <strong>Errata:</strong> {hero.errataNote}
+                <Play className="h-7 w-7 shrink-0 text-[#E6C27A]" />
+                <div>
+                  <p className="font-display text-sm font-bold text-[#E6C27A]">
+                    Nova Partida Competitiva
                   </p>
-                )}
-              </article>
-            ))}
-          </section>
-        )}
+                  <p className="text-xs text-slate-300">Setup 2–6p, Mapa SVG, Combate &amp; Aid</p>
+                </div>
+              </button>
 
-        {activeTab === 'regions' && (
-          <section className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-xl border border-slate-800 bg-[#151922] p-4 text-center">
-                <p className="font-hud text-2xl font-bold text-[#E6C27A]">{vm.baseRegions}</p>
-                <p className="text-xs text-slate-400">Regiões Base (5 Lands)</p>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#151922] p-4 text-center">
-                <p className="font-hud text-2xl font-bold text-cyan-300">
-                  {vm.regionsByModule.atlantis.length}
-                </p>
-                <p className="text-xs text-slate-400">Atlantis (Dark Ages 5p)</p>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#151922] p-4 text-center">
-                <p className="font-hud text-2xl font-bold text-rose-300">
-                  {vm.regionsByModule.troad.length}
-                </p>
-                <p className="text-xs text-slate-400">Troad / City of Steel (6p)</p>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {[
-                ...vm.regionsByModule.base,
-                ...vm.regionsByModule.atlantis,
-                ...vm.regionsByModule.troad,
-              ].map((region) => (
-                <div
-                  key={region.id}
-                  className="rounded-xl border border-slate-800 bg-[#151922]/85 p-3"
+              {matchState ? (
+                <button
+                  type="button"
+                  onClick={() => setScreen('match')}
+                  className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-cyan-400/60 bg-cyan-500/15 p-4 text-left transition hover:bg-cyan-500/25"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-100">{region.name}</span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 font-hud text-xs uppercase text-[#E6C27A]">
-                      {region.land}
-                    </span>
+                  <RotateCcw className="h-7 w-7 shrink-0 text-cyan-300" />
+                  <div>
+                    <p className="font-display text-sm font-bold text-cyan-200">
+                      Continuar Partida Salva
+                    </p>
+                    <p className="text-xs text-slate-300">
+                      Rodada {matchState.roundNumber} · {matchState.playerCount} jogadores (Offline)
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Adjacentes ({region.adjacentTo.length}): {region.adjacentTo.join(', ')}
+                </button>
+              ) : (
+                <div className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-800 bg-[#151922]/60 p-4 text-left text-slate-500">
+                  <Layers className="h-6 w-6 shrink-0" />
+                  <div>
+                    <p className="font-display text-sm font-bold">Nenhuma partida ativa</p>
+                    <p className="text-xs">Autosave automático em IndexedDB</p>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setScreen('compendium')}
+                className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-left transition hover:bg-emerald-500/20"
+              >
+                <BookOpen className="h-7 w-7 shrink-0 text-emerald-300" />
+                <div>
+                  <p className="font-display text-sm font-bold text-emerald-200">
+                    Compêndio, FAQ &amp; Teaching
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    9 Heróis, 15 Monstros, 8 Monumentos, 17 Cartas
                   </p>
                 </div>
-              ))}
+              </button>
+            </section>
+
+            {/* Catálogo dos 5 Modos */}
+            <section className="grid gap-4 sm:grid-cols-2">
+              {vm.modes.map((mode) => {
+                const isCompetitive = mode.id === 'competitive';
+                return (
+                  <article
+                    key={mode.id}
+                    onClick={isCompetitive ? () => setScreen('setup') : undefined}
+                    className={`rounded-2xl border bg-[#151922]/85 p-5 shadow-lg transition ${ACCENT_STYLES[mode.accent]} ${
+                      isCompetitive ? 'cursor-pointer' : 'opacity-85'
+                    }`}
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="font-hud text-xs font-bold uppercase tracking-widest opacity-90">
+                        {mode.phase}
+                      </span>
+                      <span className="rounded-full border border-current/40 bg-black/30 px-2.5 py-0.5 text-xs font-semibold">
+                        {isCompetitive ? 'Disponível' : mode.badge}
+                      </span>
+                    </div>
+                    <h2 className="font-display text-lg font-bold text-[#F5EFE0]">{mode.name}</h2>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-300">{mode.subtitle}</p>
+                  </article>
+                );
+              })}
+            </section>
+          </div>
+        )}
+
+        {screen === 'setup' && (
+          <SetupWizard
+            heroes={vm.heroes}
+            onStartMatch={handleStartMatch}
+            onCancel={() => setScreen('hub')}
+          />
+        )}
+
+        {screen === 'match' && matchState && (
+          <CompetitiveTable
+            state={matchState}
+            canUndo={undoStack.length > 0}
+            canRedo={redoStack.length > 0}
+            onCommitState={commitMatchState}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onExitToHub={() => setScreen('hub')}
+          />
+        )}
+
+        {screen === 'compendium' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-xl font-bold text-[#E6C27A]">
+                Compêndio Offline, Multi FAQ &amp; Teaching Mode
+              </h2>
+              <button
+                type="button"
+                onClick={() => setScreen('hub')}
+                className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-900 px-3.5 text-xs font-semibold text-slate-300 hover:text-white"
+              >
+                Voltar ao Hub
+              </button>
             </div>
-          </section>
+            <CompendiumPanel />
+          </div>
         )}
       </main>
 
@@ -288,7 +332,7 @@ export function App() {
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Compass className="h-3.5 w-3.5 text-cyan-400" />
-          Instalável no Android, iOS e Desktop
+          Offline PWA · Android · iOS · Desktop
         </span>
       </footer>
     </div>
