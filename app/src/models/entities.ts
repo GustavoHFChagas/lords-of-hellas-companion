@@ -19,7 +19,17 @@ export type MonumentId =
   | 'apollo'
   | 'atlas';
 
-export type WeaponSymbol = 'sword' | 'bow' | 'mace' | 'torch' | 'shield' | 'any';
+export type WeaponSymbol = 'sword' | 'spear' | 'axe' | 'bow' | 'mace' | 'torch' | 'shield' | 'any';
+
+export type MonsterWeaponType = 'sword' | 'spear' | 'axe' | 'mace' | 'bow' | 'torch';
+
+export type WoundRewardType = 'none' | 'priest' | 'artifact';
+
+export interface MonsterWoundSlot {
+  readonly id: string;
+  readonly weapon: MonsterWeaponType;
+  readonly reward: WoundRewardType;
+}
 
 export interface HeroSpec {
   readonly id: HeroId;
@@ -43,6 +53,7 @@ export interface MonsterSpec {
   readonly ptBrName?: string;
   readonly source: 'base' | 'dark-ages' | 'atlantis' | 'troy';
   readonly woundsToKill: number;
+  readonly woundSlots: readonly MonsterWoundSlot[];
   readonly specialAttack: string;
   readonly regionAttack: string;
   readonly passive?: string;

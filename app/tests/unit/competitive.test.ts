@@ -17,7 +17,11 @@ import {
 } from '../../src/logic/competitive/turnEngine';
 import { evaluateCompetitiveVictory } from '../../src/logic/competitive/victoryEngine';
 import { evaluateBattleSide, resolveBattle } from '../../src/logic/competitive/battleEngine';
-import { evaluateHuntProgress, rollMonsterDie } from '../../src/logic/competitive/huntEngine';
+import {
+  evaluateDetailedHunt,
+  evaluateHuntProgress,
+  rollMonsterDie,
+} from '../../src/logic/competitive/huntEngine';
 import { MONSTER_CATALOG } from '../../src/logic/data/monsters';
 import { MONUMENT_CATALOG } from '../../src/logic/data/monuments';
 import { COMBAT_CARD_CATALOG } from '../../src/logic/data/combatCards';
@@ -199,9 +203,68 @@ describe('Fase 1 — Catálogos & Motores Competitivos (TDD)', () => {
     const die = rollMonsterDie(rng);
     expect(['move', 'attack', 'move-and-attack', 'nothing']).toContain(die.face);
 
-    const hunt = evaluateHuntProgress('minotaur', 3, 4, 2);
+    const hunt = evaluateHuntProgress('minotaur', 3, 3, 2);
     expect(hunt?.isSlain).toBe(true);
     expect(hunt?.cardsToDraw).toBe(3);
+
+    // Trilha real de ferimentos (Minotauro tem 5 slots: w1..w3 comuns, w4 axe/priest, w5 spear/priest)
+    const detailedSlain = evaluateDetailedHunt({
+      monsterId: 'minotaur',
+      heroStrength: 3,
+      priorWoundSlotIds: ['minotaur-w1', 'minotaur-w2', 'minotaur-w3'],
+      newWoundSlotIds: ['minotaur-w4', 'minotaur-w5'],
+      heroInjuriesBefore: 0,
+      injuriesTakenThisHunt: 1,
+      endedBySpecialOrRetreat: false,
+      ruleset: 'official',
+    });
+    expect(detailedSlain?.outcome).toBe('slain');
+    expect(detailedSlain?.unlockedSlotRewards).toEqual(['priest', 'priest']);
+    expect(detailedSlain?.killRewards.some((r) => r.includes('Chifre de Minotauro'))).toBe(true);
+
+    // Caçada parcial: causou 1 ferimento com recompensa de Artifact na Medusa, mas monstro sobreviveu
+    const detailedPartial = evaluateDetailedHunt({
+      monsterId: 'medusa',
+      heroStrength: 2,
+      priorWoundSlotIds: ['medusa-w1'],
+      newWoundSlotIds: ['medusa-w6'],
+      heroInjuriesBefore: 1,
+      injuriesTakenThisHunt: 1,
+      endedBySpecialOrRetreat: true,
+      ruleset: 'official',
+    });
+    expect(detailedPartial?.outcome).toBe('wounded-survived');
+    expect(detailedPartial?.remainingWounds).toBe(4);
+    expect(detailedPartial?.unlockedSlotRewards).toEqual(['artifact']);
+    expect(detailedPartial?.killRewards).toHaveLength(0);
+
+    // Caçada fracassada com 0 ferimentos novos
+    const detailedFail = evaluateDetailedHunt({
+      monsterId: 'hydra',
+      heroStrength: 2,
+      priorWoundSlotIds: ['hydra-w1'],
+      newWoundSlotIds: [],
+      heroInjuriesBefore: 0,
+      injuriesTakenThisHunt: 0,
+      endedBySpecialOrRetreat: false,
+      ruleset: 'official',
+    });
+    expect(detailedFail?.outcome).toBe('failed-no-wounds');
+    expect(detailedFail?.unlockedSlotRewards).toHaveLength(0);
+
+    // Interrupção por 4º Dano (Injury)
+    const detailedKo = evaluateDetailedHunt({
+      monsterId: 'cerberus',
+      heroStrength: 2,
+      priorWoundSlotIds: [],
+      newWoundSlotIds: ['cerberus-w1'],
+      heroInjuriesBefore: 2,
+      injuriesTakenThisHunt: 2,
+      endedBySpecialOrRetreat: false,
+      ruleset: 'official',
+    });
+    expect(detailedKo?.outcome).toBe('hero-ko');
+    expect(detailedKo?.totalHeroInjuriesAfter).toBe(3);
 
     let state = createInitialCompetitiveMatch(SAMPLE_3P_CONFIG, 'm-4');
     state = updatePlayerStats(state, 'p1', { monstersSlain: 3 });

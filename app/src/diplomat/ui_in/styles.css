@@ -2,10 +2,13 @@
 
 @layer base {
   :root {
-    --hellas-bg: #0c0e13;
-    --hellas-surface: #151922;
-    --hellas-bronze: #c89b54;
-    --hellas-gold: #e6c27a;
+    --hellas-bg: #0f0b09;
+    --hellas-surface: #1b1512;
+    --hellas-surface-2: #241c17;
+    --hellas-bronze: #d4a14a;
+    --hellas-gold: #f0cc7b;
+    --hellas-crimson: #dc2626;
+    --hellas-aegean: #0ea5e9;
     --hellas-cyan: #22d3ee;
   }
 
@@ -13,8 +16,10 @@
     font-family: 'Inter', system-ui, sans-serif;
     background-color: var(--hellas-bg);
     background-image:
-      radial-gradient(ellipse at top, rgba(200, 155, 84, 0.08), transparent 55%),
-      radial-gradient(ellipse at bottom right, rgba(34, 211, 238, 0.06), transparent 45%);
+      radial-gradient(ellipse 85% 45% at 50% 0%, rgba(212, 161, 74, 0.16), transparent 62%),
+      radial-gradient(ellipse 55% 40% at 0% 85%, rgba(185, 28, 28, 0.14), transparent 55%),
+      radial-gradient(ellipse 55% 40% at 100% 75%, rgba(14, 165, 233, 0.12), transparent 55%);
+    background-attachment: fixed;
     min-height: 100dvh;
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
@@ -29,4 +34,35 @@
   .font-hud {
     font-family: 'Rajdhani', system-ui, sans-serif;
   }
+}
+
+.hellas-panel {
+  background: linear-gradient(160deg, rgba(33, 25, 20, 0.94) 0%, rgba(18, 14, 12, 0.97) 100%);
+  border: 1px solid rgba(212, 161, 74, 0.34);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(240, 204, 123, 0.14);
+}
+
+.hellas-btn-gold {
+  background: linear-gradient(135deg, #f0cc7b 0%, #c89238 55%, #a87222 100%);
+  color: #140f0b;
+  box-shadow:
+    0 6px 20px rgba(212, 161, 74, 0.32),
+    inset 0 1px 0 rgba(255, 248, 220, 0.65);
+}
+
+.hellas-btn-gold:hover {
+  background: linear-gradient(135deg, #fae09e 0%, #dda54a 55%, #be832b 100%);
+}
+
+.hellas-meander {
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(240, 204, 123, 0.85) 0 14px,
+    rgba(185, 28, 28, 0.75) 14px 18px,
+    rgba(34, 211, 238, 0.6) 18px 22px,
+    transparent 22px 26px
+  );
 }
