@@ -7,6 +7,7 @@ import {
 } from '../../src/logic/competitive/setupEngine';
 import {
   adjustMonumentPriests,
+  advanceTempleTrackManual,
   dismissBlessingDraft,
   endPlayerTurn,
   executeBuildMonument,
@@ -15,6 +16,7 @@ import {
   updateRegionState,
   toggleSpecialAction,
 } from '../../src/logic/competitive/turnEngine';
+import { getActiveRegionsForMatch } from '../../src/logic/data/boardGraph';
 import { evaluateCompetitiveVictory } from '../../src/logic/competitive/victoryEngine';
 import { evaluateBattleSide, resolveBattle } from '../../src/logic/competitive/battleEngine';
 import {
@@ -31,6 +33,11 @@ const SAMPLE_3P_CONFIG: CompetitiveSetupConfig = {
   ruleset: 'official',
   playerCount: 3,
   expansions: ['leonidas'],
+  useAtlantisMap: false,
+  useTroyMap: false,
+  optionalModules: ['army-upgrades'],
+  selectedMonsterIds: ['chimera', 'cyclops', 'sphinx', 'minotaur', 'hydra', 'medusa', 'cerberus'],
+  selectedQuests: ['Golden Fleece', 'Calydonian Hunt', 'Saving Prometheus'],
   messeniaGod: null,
   players: [
     { id: 'p1', name: 'Gustavo', color: 'red', heroId: 'leonidas' },
@@ -270,5 +277,20 @@ describe('Fase 1 — Catálogos & Motores Competitivos (TDD)', () => {
     state = updatePlayerStats(state, 'p1', { monstersSlain: 3 });
     const p1 = evaluateCompetitiveVictory(state).find((p) => p.playerId === 'p1');
     expect(p1?.winCondition).toBe('monsters');
+  });
+
+  it('filtra regiões explicitamente por useAtlantisMap/useTroyMap e avança Temple Track via Build Temple', () => {
+    expect(getActiveRegionsForMatch(3, [], false, false)).toHaveLength(19);
+    expect(getActiveRegionsForMatch(3, [], true, false)).toHaveLength(22);
+    expect(getActiveRegionsForMatch(3, [], false, true)).toHaveLength(23);
+    expect(getActiveRegionsForMatch(3, [], true, true)).toHaveLength(26);
+
+    let state = createInitialCompetitiveMatch(SAMPLE_3P_CONFIG, 'm-5');
+    state = advanceTempleTrackManual(state);
+    expect(state.templesTrackBuilt).toBe(1);
+    expect(state.blessingDraftPending).toBe(false);
+    state = advanceTempleTrackManual(state);
+    expect(state.templesTrackBuilt).toBe(2);
+    expect(state.blessingDraftPending).toBe(true);
   });
 });

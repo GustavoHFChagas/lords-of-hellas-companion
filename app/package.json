@@ -15,9 +15,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/cinzel": "^5.2.5",
     "@fontsource/inter": "^5.2.5",
     "@fontsource/rajdhani": "^5.2.5",
+    "@fontsource/teko": "^5.3.1",
     "idb": "^8.0.2",
     "lucide-react": "^0.479.0",
     "react": "^19.0.0",

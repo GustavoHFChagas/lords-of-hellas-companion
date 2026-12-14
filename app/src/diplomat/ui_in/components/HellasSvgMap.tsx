@@ -6,7 +6,26 @@ import type {
   RegionBoardState,
 } from '../../../models/competitive';
 import type { MonsterSpec } from '../../../models/entities';
-import { Crown, Shield, Skull, Castle, Sparkles, X } from 'lucide-react';
+import {
+  rollOfficialMonsterDie,
+  type MonsterDieResult,
+} from '../../../controllers/competitiveController';
+import {
+  LohBattleIcon,
+  LohHelmIcon,
+  LohMonsterIcon,
+  LohQuestIcon,
+  LohTempleIcon,
+} from './HellasArtwork';
+import { Castle, Dices, X, Eye, EyeOff, ZoomIn } from 'lucide-react';
+
+export interface MapActionHint {
+  readonly actionId: string;
+  readonly title: string;
+  readonly instruction: string;
+  readonly showBattleShortcut?: boolean;
+  readonly showMonsterDie?: boolean;
+}
 
 interface HellasSvgMapProps {
   readonly state: CompetitiveMatchState;
@@ -15,8 +34,20 @@ interface HellasSvgMapProps {
   readonly landMeta: Readonly<
     Record<string, { readonly name: string; readonly color: string; readonly stroke: string }>
   >;
+  readonly actionHint?: MapActionHint | null;
+  readonly onDismissHint?: () => void;
+  readonly onOpenBattle?: () => void;
   readonly onUpdateRegion: (regionId: string, patch: Partial<RegionBoardState>) => void;
 }
+
+type MapFocusPreset = 'full' | 'base' | 'atlantis' | 'troad';
+
+const FOCUS_VIEWBOX: Record<MapFocusPreset, { readonly label: string; readonly vb: string }> = {
+  full: { label: 'Mapa Completo', vb: '0 0 1000 1000' },
+  base: { label: 'Grécia Base', vb: '10 110 700 880' },
+  atlantis: { label: 'Atlântida', vb: '640 620 355 375' },
+  troad: { label: 'Tróia (Troad)', vb: '640 20 355 560' },
+};
 
 const PLAYER_HEX: Record<PlayerColor, string> = {
   red: '#EF4444',
@@ -32,9 +63,15 @@ export function HellasSvgMap({
   activeRegions,
   monsters,
   landMeta,
+  actionHint,
+  onDismissHint,
+  onOpenBattle,
   onUpdateRegion,
 }: HellasSvgMapProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focus, setFocus] = useState<MapFocusPreset>('full');
+  const [showOverlay, setShowOverlay] = useState<boolean>(true);
+  const [quickDie, setQuickDie] = useState<MonsterDieResult | null>(null);
 
   const regionById = useMemo(
     () => new Map(activeRegions.map((r) => [r.id, r])),
@@ -45,317 +82,251 @@ export function HellasSvgMap({
     [state.players],
   );
 
-  const edges = useMemo(() => {
-    const seen = new Set<string>();
-    const list: { from: RegionSpec; to: RegionSpec; isSea: boolean }[] = [];
-    for (const region of activeRegions) {
-      for (const adjId of region.adjacentTo) {
-        const target = regionById.get(adjId);
-        if (!target) continue;
-        const key = [region.id, target.id].sort().join('::');
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const isSea = Boolean(
-          region.seaTrailsTo?.includes(target.id) || target.seaTrailsTo?.includes(region.id),
-        );
-        list.push({ from: region, to: target, isSea });
-      }
-    }
-    return list;
-  }, [activeRegions, regionById]);
-
-  const hasAtlantis = activeRegions.some((r) => r.module === 'atlantis');
-  const hasTroad = activeRegions.some((r) => r.module === 'troad');
-
   const selectedSpec = selectedId ? regionById.get(selectedId) ?? null : null;
   const selectedState = selectedId ? state.regions[selectedId] ?? null : null;
 
   return (
     <div className="space-y-4">
-      <div className="hellas-panel overflow-hidden rounded-2xl p-2.5 shadow-2xl">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-2 pt-1 text-xs text-stone-300">
-          <span className="font-semibold text-[#F0CC7B]">
-            Mapa Estratégico de Hellas ({activeRegions.length} Regiões · Toque para editar)
-          </span>
-          <div className="flex flex-wrap items-center gap-3 text-[11px]">
-            <span className="inline-flex items-center gap-1 text-cyan-300">
-              <span className="inline-block h-0.5 w-4 border-b border-dashed border-cyan-300" />
-              Sea Trail
-            </span>
-            <span className="text-[#F0CC7B]">★ Monumento</span>
-            <span className="text-emerald-300">▲ Templo</span>
-            <span className="text-rose-300">☠ Monstro</span>
+      {/* Banner contextual da Special Action disparada (Recruit / Prepare / March / Usurp / Build Temple) */}
+      {actionHint && (
+        <div className="loh-ability-box rounded-xl border-cyan-400/75 p-4 shadow-xl">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="font-display text-xl font-bold uppercase text-cyan-300">
+                AÇÃO ATIVA: {actionHint.title}
+              </p>
+              <p className="font-rules mt-0.5 text-xs text-stone-200">{actionHint.instruction}</p>
+            </div>
+            {onDismissHint && (
+              <button
+                type="button"
+                onClick={onDismissHint}
+                className="rounded border border-stone-700 p-1.5 text-stone-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {actionHint.showBattleShortcut && onOpenBattle && (
+              <button
+                type="button"
+                onClick={onOpenBattle}
+                className="hellas-btn-gold inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 font-display text-sm font-bold uppercase"
+              >
+                <LohBattleIcon className="h-4 w-4" />
+                Abrir Calculadora de Batalha
+              </button>
+            )}
+
+            {actionHint.showMonsterDie && (
+              <button
+                type="button"
+                onClick={() => setQuickDie(rollOfficialMonsterDie())}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-gradient-to-r from-red-700 to-orange-600 px-3 font-display text-sm font-bold uppercase text-white shadow"
+              >
+                <Dices className="h-4 w-4" />
+                Rolar Dado de Monstro (Monster Die)
+              </button>
+            )}
+          </div>
+
+          {quickDie && actionHint.showMonsterDie && (
+            <div className="mt-2.5 rounded-lg border border-orange-500/50 bg-red-950/50 p-2.5 text-xs">
+              <p className="font-display text-base font-bold uppercase text-orange-200">
+                Resultado Monster Die: {quickDie.label}
+              </p>
+              <p className="font-rules text-stone-200">{quickDie.instruction}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="hellas-panel overflow-hidden rounded-xl p-2.5 shadow-2xl">
+        {/* Barra de zoom rápido e visibilidade */}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ZoomIn className="h-4 w-4 text-[#F0CC7B]" />
+            {(Object.keys(FOCUS_VIEWBOX) as MapFocusPreset[]).map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setFocus(preset)}
+                className={`min-h-[34px] rounded-md px-2.5 font-display text-sm font-semibold uppercase tracking-wider transition ${
+                  focus === preset
+                    ? 'hellas-btn-gold'
+                    : 'border border-stone-700 bg-[#0d1014] text-stone-300 hover:border-[#F0CC7B]/60'
+                }`}
+              >
+                {FOCUS_VIEWBOX[preset].label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowOverlay((v) => !v)}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-stone-700 bg-[#0d1014] px-2.5 text-xs font-semibold text-stone-200 hover:border-cyan-400"
+          >
+            {showOverlay ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            {showOverlay ? 'Ocultar Pinos' : 'Mostrar Pinos'}
+          </button>
         </div>
 
-        <svg
-          viewBox="0 0 1000 700"
-          className="h-auto w-full select-none rounded-xl border border-[#D4A14A]/30"
-          role="img"
-          aria-label="Mapa interativo de Hellas"
-        >
-          <defs>
-            <radialGradient id="aegean-sea" cx="52%" cy="48%" r="65%">
-              <stop offset="0%" stopColor="#143752" />
-              <stop offset="55%" stopColor="#0C2236" />
-              <stop offset="100%" stopColor="#07131E" />
-            </radialGradient>
-            <linearGradient id="hellas-landmass" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#3B2D1E" stopOpacity="0.92" />
-              <stop offset="100%" stopColor="#221912" stopOpacity="0.95" />
-            </linearGradient>
-            <linearGradient id="atlantis-landmass" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#164E63" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#0E2A38" stopOpacity="0.85" />
-            </linearGradient>
-            <linearGradient id="troad-landmass" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#3F2149" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#1F1228" stopOpacity="0.88" />
-            </linearGradient>
-          </defs>
-
-          {/* Mar Egeu + grade náutica */}
-          <rect width="1000" height="700" fill="url(#aegean-sea)" />
-          <g stroke="#38BDF8" strokeOpacity="0.08" strokeWidth="1">
-            {[140, 280, 420, 560].map((y) => (
-              <line key={`h-${y}`} x1="0" y1={y} x2="1000" y2={y} />
-            ))}
-            {[200, 400, 600, 800].map((x) => (
-              <line key={`v-${x}`} x1={x} y1="0" x2={x} y2="700" />
-            ))}
-          </g>
-
-          {/* Silhueta estilizada da Grécia Continental, Peloponeso e Creta */}
-          <path
-            d="M 190 95 L 330 40 L 560 55 L 585 140 L 515 215 L 650 240 L 665 390 L 560 445 L 485 450 L 565 510 L 505 635 L 280 645 L 200 505 L 250 385 L 185 280 Z"
-            fill="url(#hellas-landmass)"
-            stroke="#D4A14A"
-            strokeOpacity="0.32"
-            strokeWidth="2.5"
-          />
-          {/* Creta */}
-          <ellipse
-            cx="615"
-            cy="635"
-            rx="82"
-            ry="34"
-            fill="url(#hellas-landmass)"
-            stroke="#D4A14A"
-            strokeOpacity="0.32"
-            strokeWidth="2"
-          />
-
-          {/* Silhueta de Atlântida (5p+) */}
-          {hasAtlantis && (
-            <g>
-              <ellipse
-                cx="98"
-                cy="515"
-                rx="78"
-                ry="148"
-                fill="url(#atlantis-landmass)"
-                stroke="#22D3EE"
-                strokeOpacity="0.4"
-                strokeWidth="2"
-                strokeDasharray="6 4"
-              />
-              <text
-                x="98"
-                y="355"
-                textAnchor="middle"
-                fill="#67E8F9"
-                fontSize="12"
-                fontWeight="700"
-                letterSpacing="2"
-                fontFamily="Cinzel, serif"
-              >
-                ATLANTIS
-              </text>
-            </g>
-          )}
-
-          {/* Silhueta de Tróia / Troad (6p) */}
-          {hasTroad && (
-            <g>
-              <path
-                d="M 720 155 L 945 105 L 955 490 L 765 495 L 705 260 Z"
-                fill="url(#troad-landmass)"
-                stroke="#C084FC"
-                strokeOpacity="0.4"
-                strokeWidth="2"
-                strokeDasharray="6 4"
-              />
-              <text
-                x="855"
-                y="95"
-                textAnchor="middle"
-                fill="#E9D5FF"
-                fontSize="12"
-                fontWeight="700"
-                letterSpacing="2"
-                fontFamily="Cinzel, serif"
-              >
-                TROAD · CITY OF STEEL
-              </text>
-            </g>
-          )}
-
-          {/* Rosa dos Ventos Decorativa */}
-          <g transform="translate(88, 92)" opacity="0.42">
-            <circle r="34" fill="none" stroke="#F0CC7B" strokeWidth="1" />
-            <circle r="26" fill="none" stroke="#22D3EE" strokeWidth="0.7" strokeDasharray="3 3" />
-            <polygon points="0,-32 6,-6 0,0 -6,-6" fill="#F0CC7B" />
-            <polygon points="0,32 5,6 0,0 -5,6" fill="#94A3B8" />
-            <polygon points="-32,0 -6,-5 0,0 -6,5" fill="#94A3B8" />
-            <polygon points="32,0 6,-5 0,0 6,5" fill="#94A3B8" />
-            <text y="-38" textAnchor="middle" fill="#F0CC7B" fontSize="11" fontFamily="Cinzel, serif">
-              N
-            </text>
-          </g>
-
-          {/* Conexões terrestres e marítimas */}
-          {edges.map(({ from, to, isSea }) => (
-            <line
-              key={`${from.id}-${to.id}`}
-              x1={from.x}
-              y1={from.y}
-              x2={to.x}
-              y2={to.y}
-              stroke={isSea ? '#38BDF8' : '#E6C27A'}
-              strokeWidth={isSea ? 2.2 : 2.4}
-              strokeDasharray={isSea ? '7 5' : undefined}
-              strokeOpacity={isSea ? 0.7 : 0.35}
+        {/* Mapa REAL do tabuleiro 36x36 com pinos interativos por cima */}
+        <div className="relative overflow-hidden rounded-lg border-2 border-[#3a3d40] bg-[#070b10]">
+          <svg
+            viewBox={FOCUS_VIEWBOX[focus].vb}
+            className="h-auto w-full select-none"
+            role="img"
+            aria-label="Tabuleiro oficial interativo de Lords of Hellas"
+          >
+            <image
+              href="./game-art/hellas-board-full.webp"
+              x="0"
+              y="0"
+              width="1000"
+              height="1000"
+              preserveAspectRatio="xMidYMid meet"
             />
-          ))}
 
-          {/* Regiões de Hellas */}
-          {activeRegions.map((region) => {
-            const regState = state.regions[region.id];
-            const owner = regState?.ownerPlayerId ? playerById.get(regState.ownerPlayerId) : null;
-            const land = landMeta[region.land] ?? {
-              name: region.land,
-              color: '#334155',
-              stroke: '#94A3B8',
-            };
-            const isSelected = selectedId === region.id;
-            const monumentInRegion = Object.values(state.monuments).find(
-              (m) => m.regionId === region.id,
-            );
+            {showOverlay &&
+              activeRegions.map((region) => {
+                const regState = state.regions[region.id];
+                const owner = regState?.ownerPlayerId
+                  ? playerById.get(regState.ownerPlayerId)
+                  : null;
+                const isSelected = selectedId === region.id;
+                const monumentInRegion = Object.values(state.monuments).find(
+                  (m) => m.regionId === region.id,
+                );
+                const hasActivity = Boolean(
+                  owner ||
+                    (regState && regState.hoplites > 0) ||
+                    regState?.hasTemple ||
+                    regState?.monsterId ||
+                    regState?.hasQuest ||
+                    monumentInRegion,
+                );
 
-            return (
-              <g
-                key={region.id}
-                transform={`translate(${region.x}, ${region.y})`}
-                onClick={() => setSelectedId(region.id)}
-                className="cursor-pointer"
-              >
-                {isSelected && (
-                  <circle
-                    r={40}
-                    fill="rgba(240,204,123,0.16)"
-                    stroke="#F0CC7B"
-                    strokeWidth={3}
-                    strokeDasharray="5 3"
-                  />
-                )}
-                <circle
-                  r={31}
-                  fill={land.color}
-                  fillOpacity={0.92}
-                  stroke={owner ? PLAYER_HEX[owner.color] : land.stroke}
-                  strokeWidth={owner ? 5.5 : 2.2}
-                />
-                <circle
-                  r={27}
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeOpacity="0.16"
-                  strokeWidth="1"
-                />
-
-                <text
-                  y={-5}
-                  textAnchor="middle"
-                  fill="#FFFBEB"
-                  fontSize={13.5}
-                  fontWeight={700}
-                  fontFamily="Rajdhani, sans-serif"
-                >
-                  {regState && regState.hoplites > 0
-                    ? `${regState.hoplites}H`
-                    : `Pop ${region.population}`}
-                </text>
-
-                <text
-                  y={10}
-                  textAnchor="middle"
-                  fill="#F8FAFC"
-                  fontSize={9.5}
-                  fontWeight={700}
-                >
-                  {region.name.replace(' (Sparta)', '').replace(' (The Factory)', '')}
-                </text>
-
-                {regState?.hasTemple && (
-                  <g transform="translate(23, -23)">
-                    <circle r={10} fill="#064E3B" stroke="#34D399" strokeWidth={1.8} />
-                    <text y={3.8} textAnchor="middle" fill="#A7F3D0" fontSize={10.5} fontWeight={700}>
-                      ▲
-                    </text>
-                  </g>
-                )}
-
-                {monumentInRegion && (
-                  <g transform="translate(-23, -23)">
-                    <circle
-                      r={11}
-                      fill={monumentInRegion.activated ? '#92400E' : '#1F1610'}
-                      stroke="#F0CC7B"
-                      strokeWidth={1.8}
-                    />
-                    <text y={3.8} textAnchor="middle" fill="#FEF3C7" fontSize={9.5} fontWeight={700}>
-                      ★{monumentInRegion.level}
-                    </text>
-                  </g>
-                )}
-
-                {regState?.monsterId && (
-                  <g transform="translate(23, 21)">
-                    <circle r={10} fill="#991B1B" stroke="#FCA5A5" strokeWidth={1.8} />
-                    <text y={3.8} textAnchor="middle" fill="#FEE2E2" fontSize={10} fontWeight={700}>
-                      ☠
-                    </text>
-                  </g>
-                )}
-
-                {region.hasCity && (
-                  <text
-                    y={23}
-                    textAnchor="middle"
-                    fill={regState?.fortified ? '#22D3EE' : '#FDE68A'}
-                    fontSize={8.5}
-                    fontWeight={700}
+                return (
+                  <g
+                    key={region.id}
+                    transform={`translate(${region.x}, ${region.y})`}
+                    onClick={() => setSelectedId(region.id)}
+                    className="cursor-pointer"
                   >
-                    {region.isSparta ? 'SPARTA' : region.isTroy ? 'TROY' : 'CITY'}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
+                    {/* Área de toque generosa */}
+                    <circle r={34} fill="transparent" />
+
+                    {/* Anel de seleção */}
+                    {isSelected && (
+                      <circle
+                        r={31}
+                        fill="rgba(240, 204, 123, 0.22)"
+                        stroke="#F0CC7B"
+                        strokeWidth={3.5}
+                        strokeDasharray="6 3"
+                      />
+                    )}
+
+                    {/* Token central minimalista que não tampa a arte real do mapa */}
+                    <circle
+                      r={hasActivity ? 22 : 16}
+                      fill={owner ? '#090b0f' : 'rgba(9, 11, 15, 0.72)'}
+                      stroke={owner ? PLAYER_HEX[owner.color] : 'rgba(240, 204, 123, 0.65)'}
+                      strokeWidth={owner ? 5 : 1.8}
+                    />
+
+                    {/* Hoplites ou População real */}
+                    <text
+                      y={5}
+                      textAnchor="middle"
+                      fill={regState && regState.hoplites > 0 ? '#FFFFFF' : '#F0CC7B'}
+                      fontSize={regState && regState.hoplites > 0 ? 18 : 13}
+                      fontWeight={700}
+                      fontFamily="Teko, sans-serif"
+                    >
+                      {regState && regState.hoplites > 0
+                        ? `${regState.hoplites}H`
+                        : `${region.population}`}
+                    </text>
+
+                    {/* Badge Templo */}
+                    {regState?.hasTemple && (
+                      <g transform="translate(20, -18)">
+                        <circle r={10} fill="#064E3B" stroke="#34D399" strokeWidth={1.8} />
+                        <text y={4} textAnchor="middle" fill="#A7F3D0" fontSize={11} fontWeight={700}>
+                          ▲
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Badge Monumento */}
+                    {monumentInRegion && (
+                      <g transform="translate(-20, -18)">
+                        <circle
+                          r={11}
+                          fill={monumentInRegion.activated ? '#9A3412' : '#111317'}
+                          stroke="#F0CC7B"
+                          strokeWidth={1.8}
+                        />
+                        <text
+                          y={4.5}
+                          textAnchor="middle"
+                          fill="#FEF3C7"
+                          fontSize={11}
+                          fontWeight={700}
+                          fontFamily="Teko, sans-serif"
+                        >
+                          ★{monumentInRegion.level}
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Badge Monstro */}
+                    {regState?.monsterId && (
+                      <g transform="translate(20, 18)">
+                        <circle r={10} fill="#991B1B" stroke="#F97316" strokeWidth={1.8} />
+                        <text y={4} textAnchor="middle" fill="#FEE2E2" fontSize={11} fontWeight={700}>
+                          ☠
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Badge Fortificado */}
+                    {regState?.fortified && (
+                      <g transform="translate(-20, 18)">
+                        <circle r={9} fill="#083344" stroke="#22D3EE" strokeWidth={1.6} />
+                        <text y={3.5} textAnchor="middle" fill="#67E8F9" fontSize={9.5} fontWeight={700}>
+                          F
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+          </svg>
+        </div>
+
+        <p className="mt-2 px-1 text-center text-xs text-stone-400">
+          Toque em qualquer pino sobre o tabuleiro real para definir Controlador, Hoplites,
+          Fortificação, Templo ou Monstro.
+        </p>
       </div>
 
       {/* Editor Tátil da Região */}
       {selectedSpec && selectedState && (
-        <div className="hellas-panel rounded-2xl border-[#F0CC7B]/60 p-4 shadow-2xl">
-          <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="loh-ability-box rounded-xl p-4 shadow-2xl">
+          <div className="mb-3 flex items-start justify-between gap-2 border-b border-stone-700/80 pb-2.5">
             <div>
-              <h3 className="font-display text-lg font-bold text-[#F0CC7B]">
+              <h3 className="font-display text-2xl font-bold uppercase text-[#F0CC7B]">
                 {selectedSpec.name}
               </h3>
-              <p className="text-xs text-stone-300">
-                {landMeta[selectedSpec.land]?.name ?? selectedSpec.land} · População:{' '}
-                {selectedSpec.population}
+              <p className="font-rules text-xs text-stone-300">
+                {landMeta[selectedSpec.land]?.name ?? selectedSpec.land} · População Real:{' '}
+                <strong className="text-white">{selectedSpec.population}</strong>
                 {selectedSpec.hasCity ? ' · Cidade' : ''}
                 {selectedSpec.hasShrine ? ' · Shrine' : ''}
                 {selectedSpec.hasPort ? ' · Port' : ''}
@@ -364,7 +335,7 @@ export function HellasSvgMap({
             <button
               type="button"
               onClick={() => setSelectedId(null)}
-              className="rounded-lg border border-stone-700 p-2 text-stone-400 hover:text-white"
+              className="rounded-md border border-stone-700 p-2 text-stone-400 hover:text-white"
               aria-label="Fechar editor da região"
             >
               <X className="h-4 w-4" />
@@ -373,17 +344,17 @@ export function HellasSvgMap({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-stone-400">
-                Controlador da Região
+              <p className="mb-1.5 font-display text-base font-semibold uppercase text-stone-300">
+                Controlador
               </p>
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => onUpdateRegion(selectedSpec.id, { ownerPlayerId: null })}
-                  className={`min-h-[40px] rounded-lg border px-3 text-xs font-semibold ${
+                  className={`min-h-[40px] rounded-md border px-3 text-xs font-semibold ${
                     selectedState.ownerPlayerId === null
-                      ? 'border-[#F0CC7B] bg-[#D4A14A]/25 text-[#F0CC7B]'
-                      : 'border-stone-700 bg-[#120e0c] text-stone-300'
+                      ? 'border-[#F0CC7B] bg-[#C99748]/25 text-[#F0CC7B]'
+                      : 'border-stone-700 bg-[#121519] text-stone-300'
                   }`}
                 >
                   Neutro
@@ -393,10 +364,10 @@ export function HellasSvgMap({
                     key={player.id}
                     type="button"
                     onClick={() => onUpdateRegion(selectedSpec.id, { ownerPlayerId: player.id })}
-                    className={`min-h-[40px] rounded-lg border px-3 text-xs font-semibold ${
+                    className={`min-h-[40px] rounded-md border px-3 text-xs font-semibold ${
                       selectedState.ownerPlayerId === player.id
                         ? 'bg-stone-800 text-white'
-                        : 'border-stone-700 bg-[#120e0c] text-stone-300'
+                        : 'border-stone-700 bg-[#121519] text-stone-300'
                     }`}
                     style={{
                       borderColor:
@@ -416,9 +387,9 @@ export function HellasSvgMap({
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between rounded-xl border border-stone-800 bg-[#120e0c] px-3 py-2">
+              <div className="flex items-center justify-between rounded-lg border border-stone-800 bg-[#121519] px-3 py-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-200">
-                  <Shield className="h-4 w-4 text-cyan-400" />
+                  <LohHelmIcon className="h-4 w-4 text-cyan-400" />
                   Hoplites na Região
                 </span>
                 <div className="flex items-center gap-2">
@@ -429,11 +400,11 @@ export function HellasSvgMap({
                         hoplites: Math.max(0, selectedState.hoplites - 1),
                       })
                     }
-                    className="h-9 w-9 rounded-lg border border-stone-700 bg-stone-800 font-bold text-white"
+                    className="h-9 w-9 rounded border border-stone-700 bg-stone-800 font-bold text-white"
                   >
                     -
                   </button>
-                  <span className="w-7 text-center font-hud text-lg font-bold text-[#F0CC7B]">
+                  <span className="w-7 text-center font-hud text-2xl font-bold text-[#F0CC7B]">
                     {selectedState.hoplites}
                   </span>
                   <button
@@ -441,7 +412,7 @@ export function HellasSvgMap({
                     onClick={() =>
                       onUpdateRegion(selectedSpec.id, { hoplites: selectedState.hoplites + 1 })
                     }
-                    className="h-9 w-9 rounded-lg border border-stone-700 bg-stone-800 font-bold text-white"
+                    className="h-9 w-9 rounded border border-stone-700 bg-stone-800 font-bold text-white"
                   >
                     +
                   </button>
@@ -455,13 +426,13 @@ export function HellasSvgMap({
                     onClick={() =>
                       onUpdateRegion(selectedSpec.id, { hasTemple: !selectedState.hasTemple })
                     }
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold ${
                       selectedState.hasTemple
                         ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
-                        : 'border-stone-700 bg-[#120e0c] text-stone-300'
+                        : 'border-stone-700 bg-[#121519] text-stone-300'
                     }`}
                   >
-                    <Crown className="h-3.5 w-3.5" />
+                    <LohTempleIcon className="h-3.5 w-3.5" />
                     {selectedState.hasTemple ? 'Templo Construído' : 'Construir Templo'}
                   </button>
                 )}
@@ -472,10 +443,10 @@ export function HellasSvgMap({
                     onClick={() =>
                       onUpdateRegion(selectedSpec.id, { fortified: !selectedState.fortified })
                     }
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold ${
                       selectedState.fortified
                         ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
-                        : 'border-stone-700 bg-[#120e0c] text-stone-300'
+                        : 'border-stone-700 bg-[#121519] text-stone-300'
                     }`}
                   >
                     <Castle className="h-3.5 w-3.5" />
@@ -488,20 +459,20 @@ export function HellasSvgMap({
                   onClick={() =>
                     onUpdateRegion(selectedSpec.id, { hasQuest: !selectedState.hasQuest })
                   }
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold ${
                     selectedState.hasQuest
                       ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                      : 'border-stone-700 bg-[#120e0c] text-stone-300'
+                      : 'border-stone-700 bg-[#121519] text-stone-300'
                   }`}
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <LohQuestIcon className="h-3.5 w-3.5" />
                   {selectedState.hasQuest ? 'Quest Ativa' : 'Marcar Quest'}
                 </button>
               </div>
 
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-stone-300">
-                  <Skull className="h-3.5 w-3.5 text-rose-400" />
+                  <LohMonsterIcon className="h-3.5 w-3.5 text-orange-400" />
                   Monstro na Região
                 </label>
                 <select
@@ -511,7 +482,7 @@ export function HellasSvgMap({
                       monsterId: e.target.value ? e.target.value : null,
                     })
                   }
-                  className="min-h-[40px] w-full rounded-lg border border-stone-700 bg-[#120e0c] px-3 text-xs text-stone-100"
+                  className="min-h-[40px] w-full rounded-md border border-stone-700 bg-[#121519] px-3 text-xs text-stone-100"
                 >
                   <option value="">Nenhum Monstro</option>
                   {monsters.map((m) => (

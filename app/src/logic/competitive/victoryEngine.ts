@@ -5,7 +5,12 @@ import { getActiveRegionsForMatch } from '../data/boardGraph';
 export function evaluateCompetitiveVictory(
   state: CompetitiveMatchState,
 ): readonly PlayerVictoryProgress[] {
-  const activeRegions = getActiveRegionsForMatch(state.playerCount, state.expansions);
+  const activeRegions = getActiveRegionsForMatch(
+    state.playerCount,
+    state.expansions,
+    state.useAtlantisMap,
+    state.useTroyMap,
+  );
 
   // Agrupa regiões ativas por Land
   const regionsByLand = new Map<LandId, string[]>();

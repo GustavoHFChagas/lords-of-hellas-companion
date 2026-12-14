@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react';
 import { queryCompendium, WEAPON_LABELS } from '../../../controllers/competitiveController';
-import { HeroCrest, HERO_THEME, MONUMENT_THEME, WeaponIcon, WoundRewardBadge } from './HellasArtwork';
+import {
+  getHeroArtPath,
+  getMonsterArtPath,
+  HERO_THEME,
+  MONUMENT_THEME,
+  RetailAbilityBox,
+  WeaponIcon,
+  WoundRewardBadge,
+} from './HellasArtwork';
 import { Search, BookOpen, GraduationCap, Skull, Shield, Landmark, HelpCircle } from 'lucide-react';
 
 type CompendiumTab = 'heroes' | 'monsters' | 'monuments' | 'combat' | 'faq' | 'teaching';
@@ -55,94 +63,113 @@ export function CompendiumPanel() {
       </div>
 
       {tab === 'monsters' && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {results.monsters.map((m) => (
-            <article
-              key={m.id}
-              className="hellas-panel rounded-2xl border-red-500/35 bg-gradient-to-br from-[#271211] via-[#191210] to-[#120d0c] p-4"
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="font-display text-base font-bold text-red-200">
-                  {m.name} {m.ptBrName && m.ptBrName !== m.name ? `(${m.ptBrName})` : ''}
-                </h3>
-                <span className="rounded-full border border-red-500/45 bg-red-950/70 px-2.5 py-0.5 font-hud text-xs font-bold text-red-200">
-                  {m.woundsToKill} Ferimentos · {m.source}
-                </span>
-              </div>
-
-              {/* Trilha visual real de armas & recompensas do Monstro */}
-              <div className="mb-2.5 flex flex-wrap gap-1.5">
-                {m.woundSlots.map((slot) => (
-                  <span
-                    key={slot.id}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
-                      slot.reward === 'priest'
-                        ? 'border-sky-400/50 bg-sky-950/60 text-sky-200'
-                        : slot.reward === 'artifact'
-                          ? 'border-amber-400/60 bg-amber-950/60 text-amber-200'
-                          : 'border-stone-700 bg-black/40 text-stone-300'
-                    }`}
-                  >
-                    <WeaponIcon weapon={slot.weapon} className="h-3.5 w-3.5" />
-                    {WEAPON_LABELS[slot.weapon]}
-                    {slot.reward !== 'none' && <WoundRewardBadge reward={slot.reward} />}
+            <article key={m.id} className="loh-monster-frame overflow-hidden rounded-xl">
+              <div className="relative h-44 overflow-hidden border-b border-orange-500/40 bg-[#090b0e]">
+                <img
+                  src={getMonsterArtPath(m.id)}
+                  alt={m.name}
+                  className="h-full w-full object-cover object-center"
+                  loading="lazy"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#120d0d] via-transparent to-black/30" />
+                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-3">
+                  <h3 className="font-display text-2xl font-bold uppercase text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
+                    {m.name} {m.ptBrName && m.ptBrName !== m.name ? `(${m.ptBrName})` : ''}
+                  </h3>
+                  <span className="rounded border border-orange-400/60 bg-black/80 px-2 py-0.5 font-hud text-sm font-bold uppercase text-orange-200">
+                    {m.woundsToKill} Ferimentos · {m.source}
                   </span>
-                ))}
+                </div>
               </div>
 
-              <p className="text-xs text-stone-200">
-                <strong className="text-red-300">Special Attack:</strong> {m.specialAttack}
-              </p>
-              <p className="mt-1 text-xs text-stone-300">
-                <strong className="text-amber-300">Region Attack:</strong> {m.regionAttack}
-              </p>
-              {m.passive && (
-                <p className="mt-1 text-xs text-cyan-200">
-                  <strong>Passiva:</strong> {m.passive}
+              <div className="p-4">
+                {/* Trilha visual real de armas & recompensas do Monstro */}
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  {m.woundSlots.map((slot) => (
+                    <span
+                      key={slot.id}
+                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                        slot.reward === 'priest'
+                          ? 'border-sky-400/55 bg-sky-950/65 text-sky-200'
+                          : slot.reward === 'artifact'
+                            ? 'border-amber-400/65 bg-amber-950/65 text-amber-200'
+                            : 'border-stone-700 bg-[#0d1014] text-stone-300'
+                      }`}
+                    >
+                      <WeaponIcon weapon={slot.weapon} className="h-3.5 w-3.5" />
+                      {WEAPON_LABELS[slot.weapon]}
+                      {slot.reward !== 'none' && <WoundRewardBadge reward={slot.reward} />}
+                    </span>
+                  ))}
+                </div>
+
+                <p className="font-rules text-xs text-stone-200">
+                  <strong className="text-orange-400">SPECIAL ATTACK:</strong> {m.specialAttack}
                 </p>
-              )}
-              <p className="mt-2 text-xs font-semibold text-[#F0CC7B]">
-                Recompensa de Abate: {m.rewardArtifact}
-              </p>
+                <p className="font-rules mt-1 text-xs text-stone-300">
+                  <strong className="text-amber-300">REGION ATTACK:</strong> {m.regionAttack}
+                </p>
+                {m.passive && (
+                  <p className="font-rules mt-1 text-xs text-cyan-200">
+                    <strong>PASSIVA:</strong> {m.passive}
+                  </p>
+                )}
+                <p className="mt-2.5 border-t border-stone-800 pt-2 font-display text-sm font-semibold uppercase tracking-wider text-[#F0CC7B]">
+                  Recompensa de Abate: {m.rewardArtifact}
+                </p>
+              </div>
             </article>
           ))}
         </div>
       )}
 
       {tab === 'heroes' && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {results.heroes.map((hero) => {
             const theme = HERO_THEME[hero.id];
             return (
               <article
                 key={hero.id}
-                className={`rounded-2xl border bg-gradient-to-br p-4 shadow-lg ${theme.ring} ${theme.bg}`}
+                className={`hellas-panel overflow-hidden rounded-xl border ${theme.ring}`}
               >
-                <div className="mb-3 flex items-center gap-3">
-                  <HeroCrest heroId={hero.id} />
-                  <div>
-                    <h3 className="font-display text-base font-bold text-[#F0CC7B]">
-                      {hero.name}{' '}
-                      {hero.ptBrName && hero.ptBrName !== hero.name ? `(${hero.ptBrName})` : ''}
-                    </h3>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">
-                      {theme.title} · {hero.source}
-                    </p>
+                <div className="relative h-36 overflow-hidden border-b border-stone-700/80 bg-[#090b0e]">
+                  <img
+                    src={getHeroArtPath(hero.id)}
+                    alt={hero.name}
+                    className="h-full w-full object-cover object-center"
+                    loading="lazy"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0c0e11] via-transparent to-black/25" />
+                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-3">
+                    <div>
+                      <p className="font-hud text-[11px] font-bold uppercase tracking-widest text-cyan-300">
+                        {theme.title} · {hero.source}
+                      </p>
+                      <h3 className="font-display text-3xl font-bold uppercase text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
+                        {hero.name}
+                      </h3>
+                    </div>
+                    {hero.id === 'leonidas' && (
+                      <img
+                        src="./game-art/heroes/leonidas-mini.webp"
+                        alt="Miniatura Leonidas"
+                        className="h-14 w-14 rounded-lg border border-[#F0CC7B]/60 object-cover shadow-lg"
+                      />
+                    )}
                   </div>
                 </div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#F0CC7B]">
-                  Special Ability
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-stone-100">{hero.specialAbility}</p>
-                <p className="mt-2.5 text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                  Starting Bonus
-                </p>
-                <p className="mt-0.5 text-xs text-stone-200">{hero.startingBonus}</p>
-                {hero.errataNote && (
-                  <p className="mt-2.5 rounded-lg border border-amber-400/40 bg-black/40 p-2 text-[11px] text-amber-200">
-                    <strong>Errata:</strong> {hero.errataNote}
-                  </p>
-                )}
+
+                <div className="space-y-2.5 p-3.5">
+                  <RetailAbilityBox title="Special Ability">{hero.specialAbility}</RetailAbilityBox>
+                  <RetailAbilityBox title="Starting Bonus">{hero.startingBonus}</RetailAbilityBox>
+                  {hero.errataNote && (
+                    <p className="font-rules rounded-lg border border-amber-400/40 bg-amber-950/35 p-2 text-[11px] text-amber-200">
+                      <strong>Errata:</strong> {hero.errataNote}
+                    </p>
+                  )}
+                </div>
               </article>
             );
           })}

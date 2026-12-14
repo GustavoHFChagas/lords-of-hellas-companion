@@ -16,6 +16,7 @@ import {
 } from '../logic/competitive/setupEngine';
 import {
   adjustMonumentPriests,
+  advanceTempleTrackManual,
   dismissBlessingDraft,
   endPlayerTurn,
   executeBuildMonument,
@@ -124,6 +125,10 @@ export function applyUpdateRegion(
   return updateRegionState(state, regionId, patch);
 }
 
+export function applyAdvanceTempleTrack(state: CompetitiveMatchState): CompetitiveMatchState {
+  return advanceTempleTrackManual(state);
+}
+
 export function applyDismissBlessingDraft(state: CompetitiveMatchState): CompetitiveMatchState {
   return dismissBlessingDraft(state);
 }
@@ -181,6 +186,17 @@ export async function persistCompetitiveMatch(state: CompetitiveMatchState): Pro
   await saveEnvelopeToIdb(envelope);
 }
 
+function normalizeLegacyMatchState(raw: CompetitiveMatchState): CompetitiveMatchState {
+  return {
+    ...raw,
+    useAtlantisMap: raw.useAtlantisMap ?? raw.playerCount >= 5,
+    useTroyMap: raw.useTroyMap ?? raw.playerCount >= 6,
+    optionalModules: raw.optionalModules ?? [],
+    selectedMonsterIds: raw.selectedMonsterIds ?? [],
+    selectedQuests: raw.selectedQuests ?? [],
+  };
+}
+
 export async function loadSavedCompetitiveMatch(): Promise<CompetitiveMatchState | null> {
   try {
     const all = await listEnvelopesFromIdb();
@@ -188,7 +204,7 @@ export async function loadSavedCompetitiveMatch(): Promise<CompetitiveMatchState
       try {
         const record = parseSessionRecord(raw);
         if (record.sessionId === COMPETITIVE_SESSION_ID && record.payload.match) {
-          return record.payload.match as CompetitiveMatchState;
+          return normalizeLegacyMatchState(record.payload.match as CompetitiveMatchState);
         }
       } catch {
         // Ignora saves incompatíveis/corrompidos sem travar o app
@@ -217,5 +233,5 @@ export function importMatchJson(jsonText: string): CompetitiveMatchState {
   if (!record.payload.match) {
     throw new Error('Arquivo JSON não contém estado de partida competitiva.');
   }
-  return record.payload.match as CompetitiveMatchState;
+  return normalizeLegacyMatchState(record.payload.match as CompetitiveMatchState);
 }

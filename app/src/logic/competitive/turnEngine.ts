@@ -191,6 +191,26 @@ export function updateRegionState(
   };
 }
 
+export function advanceTempleTrackManual(state: CompetitiveMatchState): CompetitiveMatchState {
+  if (state.templesTrackBuilt >= state.templesTrackMax) return state;
+  const nextBuilt = state.templesTrackBuilt + 1;
+  const triggerSet = state.templesTrackMax === 6 ? BLESSING_DRAFT_SLOTS_6 : BLESSING_DRAFT_SLOTS_8;
+  const triggersDraft = triggerSet.has(nextBuilt);
+  const activePlayer = state.players[state.activePlayerIndex];
+
+  return {
+    ...state,
+    templesTrackBuilt: nextBuilt,
+    blessingDraftPending: state.blessingDraftPending || triggersDraft,
+    eventLog: appendLog(
+      state.eventLog,
+      `${activePlayer?.name ?? 'Jogador'} construiu Templo #${nextBuilt}/${state.templesTrackMax}${
+        triggersDraft ? ' — BLESSING DRAFT disparado!' : '.'
+      }`,
+    ),
+  };
+}
+
 export function dismissBlessingDraft(state: CompetitiveMatchState): CompetitiveMatchState {
   return {
     ...state,

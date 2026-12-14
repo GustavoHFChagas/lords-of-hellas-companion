@@ -197,14 +197,132 @@ export function WoundRewardBadge({ reward }: { readonly reward: WoundRewardType 
   );
 }
 
+export function getHeroArtPath(heroId: HeroId): string {
+  return `./game-art/heroes/${heroId}.webp`;
+}
+
+export function getMonsterArtPath(monsterId: string): string {
+  return `./game-art/monsters/${monsterId}.webp`;
+}
+
 export function HeroCrest({ heroId }: { readonly heroId: HeroId }) {
   const palette = HERO_THEME[heroId];
-  const initial = heroId.slice(0, 2).toUpperCase();
   return (
     <div
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-gradient-to-br font-display text-sm font-bold text-[#F0CC7B] shadow-md ${palette.ring} ${palette.bg}`}
+      className={`h-11 w-16 shrink-0 overflow-hidden rounded-md border bg-[#0b0d10] shadow-md ${palette.ring}`}
     >
-      {initial}
+      <img
+        src={getHeroArtPath(heroId)}
+        alt={heroId}
+        className="h-full w-full object-cover object-center"
+        loading="lazy"
+      />
     </div>
+  );
+}
+
+export function RetailAbilityBox({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <div className="loh-ability-box rounded-lg px-3 py-2">
+      <div className="mb-1.5 flex items-center justify-between border-b border-stone-500/60 pb-1">
+        <span className="font-display text-sm font-semibold uppercase tracking-widest text-stone-200">
+          {title}
+        </span>
+        <span className="font-hud text-[10px] tracking-widest text-stone-400">///</span>
+      </div>
+      <div className="font-rules text-xs leading-relaxed text-white">{children}</div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * Iconografia Cyber-Helênica Angular (estilo manual & fichas Lords of Hellas)
+ * ========================================================================== */
+
+export function LohHelmIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M12 2L15 5H13.5V7.5L18.5 10V17L15 21H13V14.5L12 13.5L11 14.5V21H9L5.5 17V10L10.5 7.5V5H9L12 2Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="miter"
+      />
+      <path d="M8.5 11.5L11 12.5M15.5 11.5L13 12.5" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+export function LohTempleIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M3 9L12 3L21 9H3Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="miter" />
+      <path d="M6 9V18M10 9V18M14 9V18M18 9V18M3 18H21M2 21H22" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+export function LohMonumentIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M12 2L15.5 6.5V16H8.5V6.5L12 2Z" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M5 19H19L21 22H3L5 19Z" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M12 6V16M8.5 10H15.5" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+export function LohMonsterIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M4 5L7.5 9.5L12 7.5L16.5 9.5L20 5L18.5 13L16 19L12 21L8 19L5.5 13L4 5Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="miter"
+      />
+      <path d="M8.5 12.5L10.5 13.5M15.5 12.5L13.5 13.5M10 17H14" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+export function LohBattleIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M4 4L20 20M20 4L4 20" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" />
+      <path d="M16 4H20V8M8 4H4V8M5 16L8 19M19 16L16 19" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+export function LohPriestIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <circle cx="12" cy="5.5" r="2.2" fill="currentColor" />
+      <path d="M6.5 7.5L12 12.5L17.5 7.5M12 12.5V21" stroke="currentColor" strokeWidth="2.1" strokeLinecap="square" />
+    </svg>
+  );
+}
+
+export function LohArtifactIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="2" />
+      <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2" />
+    </svg>
+  );
+}
+
+export function LohQuestIcon({ className = 'h-5 w-5' }: { readonly className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
   );
 }

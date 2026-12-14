@@ -42,13 +42,23 @@ export interface CompendiumSearchResults {
 export function buildCompetitiveTableViewModel(
   state: CompetitiveMatchState,
 ): CompetitiveTableViewModel {
-  const activeRegions = getActiveRegionsForMatch(state.playerCount, state.expansions);
+  const activeRegions = getActiveRegionsForMatch(
+    state.playerCount,
+    state.expansions,
+    state.useAtlantisMap,
+    state.useTroyMap,
+  );
   const victoryProgress = evaluateCompetitiveVictory(state);
   const winner = victoryProgress.find((p) => p.isWinner) ?? null;
   const setupChecklist = generateSetupChecklist({
     ruleset: state.ruleset,
     playerCount: state.playerCount,
     expansions: state.expansions,
+    useAtlantisMap: state.useAtlantisMap,
+    useTroyMap: state.useTroyMap,
+    optionalModules: state.optionalModules,
+    selectedMonsterIds: state.selectedMonsterIds,
+    selectedQuests: state.selectedQuests,
     messeniaGod: state.messeniaGod,
     players: state.players.map((p) => ({
       id: p.id,
