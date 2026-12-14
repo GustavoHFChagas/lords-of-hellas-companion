@@ -3,7 +3,13 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const basePath = process.env.VITE_BASE_PATH ?? '/';
+function resolveBasePath(rawBase?: string): string {
+  if (!rawBase || rawBase === '/') return '/';
+  const withLeading = rawBase.startsWith('/') ? rawBase : `/${rawBase}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
+const basePath = resolveBasePath(process.env.VITE_BASE_PATH);
 
 export default defineConfig({
   base: basePath,
@@ -12,36 +18,63 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/icon-192.svg', 'icons/icon-512.svg'],
+      injectRegister: 'auto',
+      includeAssets: [
+        'icons/icon-192.svg',
+        'icons/icon-512.svg',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/icon-512-maskable.png',
+        'icons/apple-touch-icon.png',
+      ],
       manifest: {
+        id: basePath,
         name: 'Lords of Hellas — Companion',
         short_name: 'LoH Companion',
+        lang: 'pt-BR',
         description:
-          'Offline-first PWA companion for Lords of Hellas: Competitive Player Aid, Unofficial Patch 3.2, Persian Invasion Solo Campaign, Kronos A.I. Extinction, Automa 1.1 & AGÔN.',
+          'Companion PWA offline-first para Lords of Hellas: Player Aid Competitivo, Unofficial Patch 3.2, Campanha Solo Oficial, Kronos A.I. Extinction, Automa 1.1 e AGÔN.',
         theme_color: '#0C0E13',
         background_color: '#0C0E13',
         display: 'standalone',
+        display_override: ['standalone', 'minimal-ui'],
         orientation: 'any',
+        categories: ['games', 'entertainment', 'utilities'],
         start_url: basePath,
         scope: basePath,
         icons: [
           {
-            src: 'icons/icon-192.svg',
+            src: 'icons/icon-192.png',
             sizes: '192x192',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
+            type: 'image/png',
+            purpose: 'any',
           },
           {
-            src: 'icons/icon-512.svg',
+            src: 'icons/icon-512.png',
             sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icons/icon-512-maskable.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+          {
+            src: 'icons/icon-192.svg',
+            sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff,woff2,png,webp}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2,webp}'],
+        navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
       },
     }),
   ],

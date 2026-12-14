@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "VITE_BASE_PATH=/lords-of-hellas-companion/ tsc --noEmit && VITE_BASE_PATH=/lords-of-hellas-companion/ vite build",
     "preview": "vite preview",
+    "preview:pages": "VITE_BASE_PATH=/lords-of-hellas-companion/ vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

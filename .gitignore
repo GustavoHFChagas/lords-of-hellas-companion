@@ -10,6 +10,8 @@ Leonidas/
 *.DOCX
 *.doc
 *.DOC
+*.zip
+*.ZIP
 /*.jpg
 /*.jpeg
 /*.JPG
