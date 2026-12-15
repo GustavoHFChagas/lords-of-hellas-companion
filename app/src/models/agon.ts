@@ -1,4 +1,5 @@
-import type { HeroId } from './entities';
+import type { HeroId, MonumentId } from './entities';
+import type { MonumentBoardState, PlayerColor, RegionBoardState } from './competitive';
 import type { RulesetId } from './ruleset';
 
 export type AgonDifficulty = 'iniciado' | 'estrategos' | 'arconte' | 'olimpiano';
@@ -62,6 +63,7 @@ export type AgonHubrisType = 'none' | 'king-of-kings' | 'temples' | 'lands' | 'm
 export interface AgonArchonState {
   readonly id: string;
   readonly name: string;
+  readonly color: PlayerColor;
   readonly heroId: HeroId;
   readonly doctrineId: AgonDoctrineId;
   readonly usedActions: readonly AgonSpecialAction[];
@@ -75,10 +77,21 @@ export interface AgonArchonState {
   readonly lastActionWasFallback: boolean;
 }
 
+export interface AgonRulesChapter {
+  readonly id: string;
+  readonly number: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly bullets: readonly string[];
+}
+
 export interface AgonState {
   readonly sessionId: string;
   readonly difficulty: AgonDifficulty;
   readonly ruleset: RulesetId;
+  readonly useAtlantisMap: boolean;
+  readonly useTroyMap: boolean;
+  readonly playerColor: PlayerColor;
   readonly roundNumber: number;
   readonly activeArchonIndex: number;
   readonly oracleDeck: readonly AgonOracleCard[];
@@ -86,6 +99,8 @@ export interface AgonState {
   readonly hubrisAlert: AgonHubrisType;
   readonly hubrisRegionNote: string;
   readonly archons: readonly AgonArchonState[];
+  readonly regions: Readonly<Record<string, RegionBoardState>>;
+  readonly monuments: Readonly<Record<string, MonumentBoardState>>;
   readonly lastClashSummary: string | null;
   readonly eventLog: readonly string[];
 }
@@ -145,4 +160,14 @@ export type AgonAction =
       readonly attackerHoplites: number;
       readonly defenderHoplites: number;
       readonly defenderFortBonus: 0 | 1 | 2;
+    }
+  | {
+      readonly type: 'UPDATE_REGION';
+      readonly regionId: string;
+      readonly patch: Partial<RegionBoardState>;
+    }
+  | {
+      readonly type: 'ADJUST_MONUMENT';
+      readonly monumentId: MonumentId;
+      readonly delta: 1 | -1;
     };

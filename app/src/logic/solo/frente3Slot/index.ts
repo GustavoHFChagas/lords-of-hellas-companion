@@ -1,4 +1,5 @@
 import type { HeroId } from '../../../models/entities';
+import type { MonumentBoardState, PlayerColor, RegionBoardState } from '../../../models/competitive';
 import type { RngPort } from '../../../models/rng';
 import type { RulesetId } from '../../../models/ruleset';
 import type {
@@ -13,6 +14,7 @@ import type {
   AgonHeroSignature,
   AgonOracleCard,
   AgonPosture,
+  AgonRulesChapter,
   AgonSpecialAction,
   AgonState,
 } from '../../../models/agon';
@@ -23,6 +25,7 @@ import type {
   SoloOutcome,
 } from '../../../models/soloPlugin';
 import { COMBAT_CARD_CATALOG } from '../../data/combatCards';
+import { getActiveRegionsForMatch } from '../../data/boardGraph';
 
 const CARD_BY_ID = new Map(COMBAT_CARD_CATALOG.map((c) => [c.id, c]));
 
@@ -371,10 +374,143 @@ export function resolveArchonClash(
   };
 }
 
+/** Guia Completo de Regras de AGÔN: A Guerra dos Arcontes (v0.1) — Embutido no App */
+export const AGON_RULES_CHAPTERS: readonly AgonRulesChapter[] = [
+  {
+    id: 'agon-r-overview',
+    number: '01',
+    title: 'Visão Geral & Qual Mapa Usar',
+    summary:
+      'AGÔN usa o TABULEIRO COMPETITIVO PADRÃO de Lords of Hellas (o mesmo do multiplayer, 19 a 26 Regiões)!',
+    bullets: [
+      'Padrão recomendado (3 Facções): Você + 2 Arcontes no mapa Base (19 Regiões, 6 Templos; no Base puro a Land Azul não conta p/ 2 Lands, mas no UP 3.2 conta).',
+      'Grande Guerra (4 Facções): Você + 3 Arcontes no mapa Base (8 Templos, todas as Lands contam). Com Atlantis/Troy ativos, use até 26 Regiões!',
+      'Todas as 4 condições de vitória oficiais estão 100% vivas: 2 Lands, 5 Templos, 3 Monstros e King of Kings (3 turnos reais após ativar o 1º Monumento)!',
+      'Acompanhe o mapa físico usando a aba "Mapa Real" aqui dentro de AGÔN: toque nas Regiões para marcar Controlador (Você ou cada Arconte), Hoplites, Templos, Monstros e Monumentos.',
+    ],
+  },
+  {
+    id: 'agon-r-setup',
+    number: '02',
+    title: 'Setup & 4 Níveis de Dificuldade',
+    summary: 'Prepare o tabuleiro multiplayer normalmente e monte 1 tabuleiro de Herói + Exército para cada Arconte.',
+    bullets: [
+      'Cada Arconte recebe 1 Doutrina distinta, 1 Herói, 6 Used Action Tokens, 15 Hoplites, 4 Priests, 15 Control Tokens e 1 Carta de Combate virada para baixo (Mão Oculta real — Leonidas começa com 2!).',
+      'Posicionamento: os Arcontes posicionam primeiro (Herói + 2 Hoplites em uma Land vazia, na Cidade de menor População — Pop 2 já ganha Control Token!), depois você escolhe sua base e joga o 1º turno.',
+      'Dificuldades — Iniciado: ignora Pulso do Olimpo (~75% vitórias). Estrategos (Padrão): regras completas (~50%). Arconte: +1 Carta e +1 Hoplite inicial + tenacidade em batalha/caça (~35%). Olimpiano: tudo anterior + 1 Priest inicial e +1 Carta a todos Arcontes no Build Monument (~20%).',
+    ],
+  },
+  {
+    id: 'agon-r-turn',
+    number: '03',
+    title: 'Ciclo de Turno do Arconte (4 Fases)',
+    summary: 'Na vez de cada Arconte, toque em "Virar Oráculo de Guerra" — a carta comanda as 4 fases em ~30 segundos:',
+    bullets: [
+      'FASE 1 — Artefatos, Assinatura & Oração (Prayer): ativa Artefatos aplicáveis e o Pulso do Olimpo (dif. Estrategos+). Se tiver Priest, envia 1 ao 1º Monumento livre na Ordem da Doutrina e resolve o poder (Athena recruta; Zeus compra p/ Mão Oculta; Hermes move exército).',
+      'FASE 2 — Alerta de Húbris: se alguém estiver a 1 passo de vencer (King of Kings ativo, 4 Templos, 2ª Land a 1 Região, ou 2 Monstros c/ monstro ferido), ative o Alerta de Húbris! Os Arcontes redirecionam Herói e Hoplites para contestar a Região Crítica.',
+      'FASE 3 — Movimento (Herói & Hoplites): Herói avança Quest ou vai ao Alvo (Hunt/Usurp/Assinatura). Hoplites (até Leadership) seguem a ordem A→B→C: (A) Captura Segura sem batalha (Hoplitas ≥ Pop) → (B) Ataque Viável (se OFENSIVA ou Húbris) → (C) Aproximação/Fortificação. Se tiver 0 Hoplites no mapa, recruta 2 no Herói.',
+      'FASE 4 — Ação Especial: o app traduz automaticamente o Selo da carta pela Doutrina (Principal → Reserva → Build Monument quando atingir o mínimo de ações usadas: 2 p/ Arquiteto, 3 p/ demais).',
+    ],
+  },
+  {
+    id: 'agon-r-actions',
+    number: '04',
+    title: 'Como o Arconte Executa as 7 Ações Especiais',
+    summary: 'Regras limpas e sem ambiguidade para resolver cada Special Action na mesa:',
+    bullets: [
+      'Recruit: recruta o máximo em todas as Cidades/Esparta controladas (no UP 3.2, até Speed Cidades). Se houver inimigo a ≤2 passos, 1 Hoplite já entra Fortificado.',
+      'March: pega o maior exército móvel (≥2 Hoplites) a 1 passo do Alvo (deixando 1 atrás se for Templo/Monumento) e move/invade.',
+      'Build Temple: constrói no Shrine controlado de maior prioridade (Phocis/Oráculo > The Factory > menor ameaça). No Blessing Draft, pega a 1ª Bênção que combine com sua Doutrina.',
+      'Prepare: escolhe 2 opções na ordem: 1º Curar 1 Injury (se 2+ Injuries) → 2º Recrutar 1 Hoplite no Herói (se <6 no mapa) → 3º Comprar 1 Combat Card p/ Mão Oculta.',
+      'Usurp: se puder usurpar a Região do Herói (Glory Token ou Strength ≥ Pop/Hoplitas no UP 3.2), toma controle e recruta 1 Hoplite.',
+      'Hunt (Cartas Reais): compra Strength cartas (+1 em Arconte/Olimpiano), revela tudo e marca todos os ferimentos/combos possíveis. Se matou: 1 Injury só se Monstro tinha 6+ Wounds (0 se Heracles Str≥4). Se sobreviveu: 1 Injury (≥2 ferimentos) ou 2 Injuries (0–1 ferimento).',
+      'Build Monument: constrói o Monumento da Ordem da Doutrina (Arquiteto sempre sobe o mais alto p/ acelerar King of Kings), reseta tokens e resolve Monster Phase + Event.',
+    ],
+  },
+  {
+    id: 'agon-r-combat',
+    number: '05',
+    title: 'Combate Real (Posturas + Baixas) & Choque de Arcontes',
+    summary: 'Diferente de outros automas, em AGÔN as cartas, baixas reais e Leonidas brilham 100%!',
+    bullets: [
+      'Arconte vs Você (Duelo Tático): use o painel "Duelo Tático" na aba Arcontes! A Postura da última carta do Oráculo define quando ele joga ou passa (Cauteloso +1, Disciplinado +2, Fúria +3, Blefe máx. 2 cartas). Se a carta do topo exceder os Hoplites dele em caveiras, ele PASSA. Se for Leonidas, soma +1 Força por CADA Casualty Symbol!',
+      'Baixas Reais: ambos sofrem baixas conforme os Casualty Symbols das cartas jogadas; perdedor perde +1 Hoplite extra e recua.',
+      'Arconte vs Arconte (Choque de 10s): clique em "Resolver Choque" — cada Arconte vira 1 carta real da Mão Oculta, aplica bônus/baixas reais e define o vencedor em 1 clique!',
+    ],
+  },
+  {
+    id: 'agon-r-ecos',
+    number: '06',
+    title: 'Ecos de Poder, Bússola de Desempate & Expansões',
+    summary: 'Zero paralisia de análise em Artefatos, Bênçãos, Desempates e Expansões:',
+    bullets: [
+      'Ecos de Poder (Artefatos & Bênçãos dos Arcontes): Artefatos de Deuses mantêm efeito real (Owl +1 Carta; Thunder 1 Ferimento/Injury; Boots teleporta ao Alvo). Demais Artefatos/Bênçãos viram 3 Selos rápidos: Guerra (+1 Força em Batalha), Caça (+1 Ferimento livre em Hunt) ou Domínio (-1 Pop Neutra ou +1 Hoplite no Recruit).',
+      'Bússola de Desempate (3 linhas): 1º Menor População/Defensores → 2º Região de quem está mais perto de vencer (empate: Você) → 3º Sentido horário a partir do Norte (Red → Yellow → Blue → Gray → Orange → Purple → Brown), esquerda p/ direita.',
+      'UP 3.2 & Todas as Expansões: compatível com UP 3.2 (Atributos=2, Base+3 + Activate Monument, Control Tokens em Hunt) E com Poseidon, Atlantis/Talos, Hades Active (Resurrection/Awakening!), Hephaestus, Apollo, Atlas e Troy!',
+    ],
+  },
+];
+
+const ARCHON_COLORS: readonly PlayerColor[] = ['red', 'yellow', 'green', 'purple', 'orange'];
+
+function buildInitialAgonRegions(
+  useAtlantisMap: boolean,
+  useTroyMap: boolean,
+): Record<string, RegionBoardState> {
+  const regions: Record<string, RegionBoardState> = {};
+  const active = getActiveRegionsForMatch(3, [], useAtlantisMap, useTroyMap);
+  for (const r of active) {
+    regions[r.id] = {
+      ownerPlayerId: null,
+      hoplites: 0,
+      fortified: false,
+      hasTemple: false,
+      monsterId: null,
+      hasQuest: false,
+    };
+  }
+  return regions;
+}
+
+function buildInitialAgonMonuments(ruleset: RulesetId): Record<string, MonumentBoardState> {
+  const baseLevel = ruleset === 'up-3.2' ? 0 : 1;
+  return {
+    zeus: {
+      id: 'zeus',
+      regionId: 'thessaly',
+      level: baseLevel,
+      priestsPlaced: 0,
+      activated: false,
+      activatedByPlayerId: null,
+      activationTokensLeft: 3,
+    },
+    athena: {
+      id: 'athena',
+      regionId: 'attica',
+      level: baseLevel,
+      priestsPlaced: 0,
+      activated: false,
+      activatedByPlayerId: null,
+      activationTokensLeft: 3,
+    },
+    hermes: {
+      id: 'hermes',
+      regionId: 'acarnania',
+      level: baseLevel,
+      priestsPlaced: 0,
+      activated: false,
+      activatedByPlayerId: null,
+      activationTokensLeft: 3,
+    },
+  };
+}
+
 export interface AgonSetupConfig {
   readonly sessionId?: string;
   readonly difficulty?: AgonDifficulty;
   readonly ruleset?: RulesetId;
+  readonly useAtlantisMap?: boolean;
+  readonly useTroyMap?: boolean;
   readonly archons?: readonly {
     readonly name: string;
     readonly heroId: HeroId;
@@ -385,6 +521,8 @@ export interface AgonSetupConfig {
 export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): AgonState {
   const difficulty = config.difficulty ?? 'estrategos';
   const ruleset = config.ruleset ?? 'official';
+  const useAtlantisMap = config.useAtlantisMap ?? false;
+  const useTroyMap = config.useTroyMap ?? false;
   const extraCard = difficulty === 'arconte' || difficulty === 'olimpiano' ? 1 : 0;
 
   const specs =
@@ -400,6 +538,7 @@ export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): A
     return {
       id: `archon-${idx + 1}`,
       name: s.name,
+      color: ARCHON_COLORS[idx] ?? 'orange',
       heroId: s.heroId,
       doctrineId: s.doctrineId,
       usedActions: [],
@@ -418,6 +557,9 @@ export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): A
     sessionId: config.sessionId ?? 'agon-1',
     difficulty,
     ruleset,
+    useAtlantisMap,
+    useTroyMap,
+    playerColor: 'blue',
     roundNumber: 1,
     activeArchonIndex: 0,
     oracleDeck: shufflePure(AGON_ORACLE_DECK, rng),
@@ -425,6 +567,8 @@ export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): A
     hubrisAlert: 'none',
     hubrisRegionNote: '',
     archons,
+    regions: buildInitialAgonRegions(useAtlantisMap, useTroyMap),
+    monuments: buildInitialAgonMonuments(ruleset),
     lastClashSummary: null,
     eventLog: [
       `AGÔN: A Guerra dos Arcontes iniciado (${archons.length} Arcontes · Dificuldade: ${difficulty.toUpperCase()} · Ruleset: ${ruleset.toUpperCase()}).`,
@@ -624,6 +768,42 @@ export function reduceAgonState(
         archons: nextArchons,
         lastClashSummary: clash.summary,
         eventLog: appendLog(state.eventLog, clash.summary),
+      };
+    }
+
+    case 'UPDATE_REGION': {
+      const current = state.regions[action.regionId];
+      if (!current) return state;
+      const updated: RegionBoardState = {
+        ...current,
+        ...action.patch,
+        hoplites: Math.max(0, action.patch.hoplites ?? current.hoplites),
+      };
+      return {
+        ...state,
+        regions: {
+          ...state.regions,
+          [action.regionId]: updated,
+        },
+        eventLog: appendLog(state.eventLog, `Mapa AGÔN: Região ${action.regionId} atualizada.`),
+      };
+    }
+
+    case 'ADJUST_MONUMENT': {
+      const mon = state.monuments[action.monumentId];
+      if (!mon) return state;
+      const maxLvl = state.ruleset === 'up-3.2' ? 3 : 5;
+      const nextLvl = Math.max(0, Math.min(maxLvl, mon.level + action.delta));
+      return {
+        ...state,
+        monuments: {
+          ...state.monuments,
+          [action.monumentId]: {
+            ...mon,
+            level: nextLvl,
+            activated: mon.activated || (state.ruleset === 'official' && nextLvl === 5),
+          },
+        },
       };
     }
   }

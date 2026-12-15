@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { RegionSpec } from '../../../models/board';
 import type {
-  CompetitiveMatchState,
+  MonumentBoardState,
   PlayerColor,
   RegionBoardState,
 } from '../../../models/competitive';
@@ -27,8 +27,18 @@ export interface MapActionHint {
   readonly showMonsterDie?: boolean;
 }
 
+export interface HellasMapBoardState {
+  readonly players: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly color: PlayerColor;
+  }[];
+  readonly regions: Readonly<Record<string, RegionBoardState>>;
+  readonly monuments: Readonly<Record<string, MonumentBoardState>>;
+}
+
 interface HellasSvgMapProps {
-  readonly state: CompetitiveMatchState;
+  readonly state: HellasMapBoardState;
   readonly activeRegions: readonly RegionSpec[];
   readonly monsters: readonly MonsterSpec[];
   readonly landMeta: Readonly<

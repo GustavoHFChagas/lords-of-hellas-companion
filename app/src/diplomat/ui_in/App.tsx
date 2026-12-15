@@ -191,6 +191,8 @@ export function App() {
     difficulty: AgonDifficulty,
     ruleset: RulesetId,
     archonCount: 2 | 3,
+    useAtlantisMap: boolean,
+    useTroyMap: boolean,
   ) => {
     const archons =
       archonCount === 3
@@ -203,7 +205,13 @@ export function App() {
             { name: 'Arconte I (Hegemon)', heroId: 'leonidas', doctrineId: 'hegemon' },
             { name: 'Arconte II (Caçador)', heroId: 'heracles', doctrineId: 'cacador' },
           ] as const);
-    const fresh = startNewAgonSession({ difficulty, ruleset, archons });
+    const fresh = startNewAgonSession({
+      difficulty,
+      ruleset,
+      useAtlantisMap,
+      useTroyMap,
+      archons,
+    });
     setAgonState(fresh);
     void persistAgonSession(fresh);
   };
