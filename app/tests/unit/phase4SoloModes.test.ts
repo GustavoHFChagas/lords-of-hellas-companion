@@ -20,6 +20,7 @@ import {
   AGON_DOCTRINES,
   AGON_HERO_SIGNATURES,
   AGON_ORACLE_DECK,
+  AGON_RULES_CHAPTERS,
   createInitialAgonState,
   decideArchonDuelCard,
   evaluateAgonOutcome,
@@ -165,5 +166,26 @@ describe('Fase 4 — Kronos A.I. Extinction, Automa 1.1 & AGÔN (Frente 3)', () 
     const clash = resolveArchonClash(state.archons[0]!, state.archons[1]!, 3, 3, 1);
     expect(clash.summary).toContain('Choque de Arcontes');
     expect(evaluateAgonOutcome(state).status).toBe('ongoing');
+
+    // Regras embutidas & Mapa Competitivo interativo dentro de AGÔN
+    expect(AGON_RULES_CHAPTERS).toHaveLength(6);
+    expect(Object.keys(state.regions)).toHaveLength(19);
+    const fullMapAgon = createInitialAgonState(
+      { difficulty: 'estrategos', ruleset: 'official', useAtlantisMap: true, useTroyMap: true },
+      rng,
+    );
+    expect(Object.keys(fullMapAgon.regions)).toHaveLength(26);
+    const afterMapEdit = reduceAgonState(
+      state,
+      {
+        type: 'UPDATE_REGION',
+        regionId: 'laconia',
+        patch: { ownerPlayerId: 'human-player', hoplites: 3, hasTemple: true },
+      },
+      rng,
+    );
+    expect(afterMapEdit.regions['laconia']?.ownerPlayerId).toBe('human-player');
+    expect(afterMapEdit.regions['laconia']?.hoplites).toBe(3);
+    expect(afterMapEdit.regions['laconia']?.hasTemple).toBe(true);
   });
 });
