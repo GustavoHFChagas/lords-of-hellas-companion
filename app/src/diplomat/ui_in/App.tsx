@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Sun,
   SunDim,
@@ -9,6 +9,7 @@ import {
   BookOpen,
   RotateCcw,
   ArrowLeft,
+  Trophy,
 } from 'lucide-react';
 import {
   LohBattleIcon,
@@ -23,6 +24,7 @@ import type { KronosDifficulty, KronosExtinctionState } from '../../models/krono
 import type { Automa11State } from '../../models/automa11';
 import type { AgonDifficulty, AgonState } from '../../models/agon';
 import type { AgonCampaignState } from '../../models/agonCampaign';
+import type { MatchHistoryEntry } from '../../models/matchHistory';
 import type { RulesetId } from '../../models/ruleset';
 import {
   getInitialPwaStatus,
@@ -61,16 +63,44 @@ import {
   loadSavedAgonCampaign,
   persistAgonCampaign,
 } from '../../controllers/agonCampaignController';
+import {
+  loadSavedMatchHistory,
+  persistMatchHistory,
+} from '../../controllers/historyController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
-import { SetupWizard } from './components/SetupWizard';
-import { CompetitiveTable } from './components/CompetitiveTable';
-import { CompendiumPanel } from './components/CompendiumPanel';
-import { BattleHuntPanel } from './components/BattleHuntPanel';
-import { Up32DiffPanel } from './components/Up32DiffPanel';
-import { PersianCampaignScreen } from './components/PersianCampaignScreen';
-import { KronosExtinctionScreen } from './components/KronosExtinctionScreen';
-import { Automa11Screen } from './components/Automa11Screen';
-import { AgonArchonsScreen } from './components/AgonArchonsScreen';
+
+const SetupWizard = lazy(() =>
+  import('./components/SetupWizard').then((m) => ({ default: m.SetupWizard })),
+);
+const CompetitiveTable = lazy(() =>
+  import('./components/CompetitiveTable').then((m) => ({ default: m.CompetitiveTable })),
+);
+const CompendiumPanel = lazy(() =>
+  import('./components/CompendiumPanel').then((m) => ({ default: m.CompendiumPanel })),
+);
+const BattleHuntPanel = lazy(() =>
+  import('./components/BattleHuntPanel').then((m) => ({ default: m.BattleHuntPanel })),
+);
+const Up32DiffPanel = lazy(() =>
+  import('./components/Up32DiffPanel').then((m) => ({ default: m.Up32DiffPanel })),
+);
+const PersianCampaignScreen = lazy(() =>
+  import('./components/PersianCampaignScreen').then((m) => ({ default: m.PersianCampaignScreen })),
+);
+const KronosExtinctionScreen = lazy(() =>
+  import('./components/KronosExtinctionScreen').then((m) => ({
+    default: m.KronosExtinctionScreen,
+  })),
+);
+const Automa11Screen = lazy(() =>
+  import('./components/Automa11Screen').then((m) => ({ default: m.Automa11Screen })),
+);
+const AgonArchonsScreen = lazy(() =>
+  import('./components/AgonArchonsScreen').then((m) => ({ default: m.AgonArchonsScreen })),
+);
+const HallOfFamePanel = lazy(() =>
+  import('./components/HallOfFamePanel').then((m) => ({ default: m.HallOfFamePanel })),
+);
 
 type Screen =
   | 'hub'
@@ -82,7 +112,8 @@ type Screen =
   | 'persian'
   | 'kronos'
   | 'automa'
-  | 'agon';
+  | 'agon'
+  | 'hall-of-fame';
 
 const MODE_CARD_THEMES: Record<
   ModeCatalogEntry['accent'],
@@ -145,25 +176,34 @@ export function App() {
   const [agonUndo, setAgonUndo] = useState<AgonState[]>([]);
   const [agonRedo, setAgonRedo] = useState<AgonState[]>([]);
   const [agonCampaign, setAgonCampaign] = useState<AgonCampaignState | null>(null);
+  const [historyEntries, setHistoryEntries] = useState<readonly MatchHistoryEntry[]>([]);
 
   useEffect(() => watchPwaStatus(setPwaStatus), []);
 
+  const reloadAllPersistedSessions = useCallback(async () => {
+    const [comp, persian, kronos, agon, campaign, history] = await Promise.all([
+      loadSavedCompetitiveMatch(),
+      loadSavedPersianCampaign(),
+      loadSavedKronosSession(),
+      loadSavedAgonSession(),
+      loadSavedAgonCampaign(),
+      loadSavedMatchHistory(),
+    ]);
+    if (comp) setMatchState(comp);
+    if (persian) setPersianState(persian);
+    if (kronos) setKronosState(kronos);
+    if (agon) setAgonState(agon);
+    if (campaign) setAgonCampaign(campaign);
+    setHistoryEntries(history);
+  }, []);
+
   useEffect(() => {
-    void loadSavedCompetitiveMatch().then((saved) => {
-      if (saved) setMatchState(saved);
-    });
-    void loadSavedPersianCampaign().then((saved) => {
-      if (saved) setPersianState(saved);
-    });
-    void loadSavedKronosSession().then((saved) => {
-      if (saved) setKronosState(saved);
-    });
-    void loadSavedAgonSession().then((saved) => {
-      if (saved) setAgonState(saved);
-    });
-    void loadSavedAgonCampaign().then((saved) => {
-      if (saved) setAgonCampaign(saved);
-    });
+    void reloadAllPersistedSessions();
+  }, [reloadAllPersistedSessions]);
+
+  const commitHistoryEntries = useCallback((next: readonly MatchHistoryEntry[]) => {
+    setHistoryEntries(next);
+    void persistMatchHistory(next);
   }, []);
 
   const commitKronosState = useCallback((next: KronosExtinctionState) => {
@@ -496,6 +536,20 @@ export function App() {
       )}
 
       <main className="flex-1">
+        <Suspense
+          fallback={
+            <div className="hellas-panel flex min-h-[220px] items-center justify-center rounded-2xl border border-[#D4A14A]/40 p-6 text-center">
+              <div>
+                <p className="font-display text-2xl font-bold uppercase text-[#F0CC7B]">
+                  Carregando Módulo de Hellas...
+                </p>
+                <p className="mt-1 text-xs text-stone-400">
+                  Cache offline ativo · Code-Splitting PWA
+                </p>
+              </div>
+            </div>
+          }
+        >
         {screen === 'hub' && (
           <div className="space-y-6">
             {/* Ações Rápidas em Destaque */}
@@ -576,6 +630,31 @@ export function App() {
                 </p>
               </button>
             </section>
+
+            {/* Barra Rápida: Hall of Fame & Backup Unificado */}
+            <button
+              type="button"
+              onClick={() => setScreen('hall-of-fame')}
+              className="hellas-panel flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F0CC7B]/45 bg-gradient-to-r from-amber-950/35 via-[#16120e] to-cyan-950/30 px-4 py-3 text-left transition hover:border-[#F0CC7B]"
+            >
+              <div className="flex items-center gap-3">
+                <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-[#F0CC7B] ring-1 ring-[#F0CC7B]/50">
+                  <Trophy className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-display text-xl font-bold uppercase text-[#F0CC7B]">
+                    Hall of Fame &amp; Backup Geral Offline
+                  </p>
+                  <p className="text-xs text-stone-300">
+                    {historyEntries.length} partida(s) registrada(s) · Estatísticas por Herói e Modo
+                    · Exportar/Restaurar todos os saves em 1 JSON
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-lg border border-cyan-400/50 bg-cyan-950/40 px-3 py-1.5 font-hud text-xs font-bold uppercase text-cyan-200">
+                Abrir →
+              </span>
+            </button>
 
             {/* Catálogo dos 6 Modos do Ecossistema (Todos Ativos!) */}
             <section className="space-y-3">
@@ -800,6 +879,31 @@ export function App() {
             <CompendiumPanel />
           </div>
         )}
+
+        {screen === 'hall-of-fame' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold uppercase text-[#F0CC7B] sm:text-2xl">
+                Hall of Fame &amp; Backup Geral Offline
+              </h2>
+              <button
+                type="button"
+                onClick={() => setScreen('hub')}
+                className="hellas-panel inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B]"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Voltar
+              </button>
+            </div>
+            <HallOfFamePanel
+              entries={historyEntries}
+              heroes={vm.heroes}
+              onCommitEntries={commitHistoryEntries}
+              onBackupRestored={reloadAllPersistedSessions}
+            />
+          </div>
+        )}
+        </Suspense>
       </main>
 
       <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#D4A14A]/20 pt-4 text-xs text-stone-400">
