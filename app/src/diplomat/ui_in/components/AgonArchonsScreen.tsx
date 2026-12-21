@@ -27,11 +27,13 @@ import { getDecreeForAct } from '../../../controllers/agonCampaignController';
 import { HellasSvgMap, type MapActionHint } from './HellasSvgMap';
 import { ModeTeachingPanel } from './ModeTeachingPanel';
 import { AgonCampaignPanel } from './AgonCampaignPanel';
+import { PhysicalSetupChecklist } from './PhysicalSetupChecklist';
 import { HeroCrest, LohBattleIcon, LohHelmIcon, LohMonumentIcon } from './HellasArtwork';
 import {
   AlertOctagon,
   ArrowLeft,
   BookOpen,
+  ClipboardList,
   Crosshair,
   Crown,
   Dices,
@@ -113,6 +115,7 @@ export function AgonArchonsScreen({
   const [focusedMapArchonId, setFocusedMapArchonId] = useState<string | undefined>(undefined);
 
   const [showNew, setShowNew] = useState(false);
+  const [showSetupChecklist, setShowSetupChecklist] = useState(false);
   const [cfgDiff, setCfgDiff] = useState<AgonDifficulty>(state.difficulty);
   const [cfgRuleset, setCfgRuleset] = useState<RulesetId>(state.ruleset);
   const [cfgCount, setCfgCount] = useState<1 | 2 | 3 | 4>(() => {
@@ -293,6 +296,18 @@ export function AgonArchonsScreen({
               </button>
               <button
                 type="button"
+                onClick={() => setShowSetupChecklist((v) => !v)}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold ${
+                  showSetupChecklist
+                    ? 'border-emerald-400 bg-emerald-600 text-white'
+                    : 'border-emerald-400/50 bg-black/70 text-emerald-200'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                Setup Mesa
+              </button>
+              <button
+                type="button"
                 onClick={() => act({ type: 'RESET_ALL_TOKENS', triggeredBy: 'Jogador Humano' })}
                 className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-cyan-400/50 bg-black/70 px-3 text-xs font-bold text-cyan-200"
               >
@@ -326,6 +341,21 @@ export function AgonArchonsScreen({
           </div>
         </div>
       </div>
+
+      {/* Checklist de Setup Físico do AGÔN */}
+      {showSetupChecklist && (
+        <PhysicalSetupChecklist
+          modeId="agon-archons"
+          context={{
+            agonArchonCount: state.archons.length,
+            agonDifficulty: state.difficulty,
+            agonRuleset: state.ruleset,
+            useAtlantisMap: state.useAtlantisMap,
+            useTroyMap: state.useTroyMap,
+          }}
+          onClose={() => setShowSetupChecklist(false)}
+        />
+      )}
 
       {/* Faixa de Crônica Ativa (quando há Campanha em andamento) */}
       {campaign && !campaign.completed && (

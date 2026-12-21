@@ -28,10 +28,12 @@ import {
   LohTempleIcon,
 } from './HellasArtwork';
 import { ModeTeachingPanel } from './ModeTeachingPanel';
+import { PhysicalSetupChecklist } from './PhysicalSetupChecklist';
 import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ClipboardList,
   Dices,
   Download,
   Eye,
@@ -103,6 +105,7 @@ export function PersianCampaignScreen({
   onExitToHub,
 }: PersianCampaignScreenProps) {
   const [tab, setTab] = useState<SoloTab>('campaign');
+  const [showSetupChecklist, setShowSetupChecklist] = useState(false);
   const [spyInput, setSpyInput] = useState<string>('attica');
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -189,6 +192,18 @@ export function PersianCampaignScreen({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
+                onClick={() => setShowSetupChecklist((v) => !v)}
+                className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold ${
+                  showSetupChecklist
+                    ? 'border-emerald-400 bg-emerald-600 text-white'
+                    : 'border-emerald-400/50 bg-black/65 text-emerald-200'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                Setup Mesa
+              </button>
+              <button
+                type="button"
                 disabled={!canUndo}
                 onClick={onUndo}
                 className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-stone-600 bg-black/65 px-2.5 text-xs text-stone-200 disabled:opacity-35"
@@ -271,6 +286,13 @@ export function PersianCampaignScreen({
           </div>
         </div>
       </div>
+
+      {showSetupChecklist && (
+        <PhysicalSetupChecklist
+          modeId="persian-invasion"
+          onClose={() => setShowSetupChecklist(false)}
+        />
+      )}
 
       {importError && (
         <div className="rounded-xl border border-rose-500/50 bg-rose-950/50 p-3 text-xs text-rose-200">

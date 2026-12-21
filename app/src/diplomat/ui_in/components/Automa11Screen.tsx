@@ -13,10 +13,12 @@ import {
 } from '../../../controllers/automaController';
 import { HeroCrest, LohBattleIcon, LohHelmIcon, LohMonumentIcon } from './HellasArtwork';
 import { ModeTeachingPanel } from './ModeTeachingPanel';
+import { PhysicalSetupChecklist } from './PhysicalSetupChecklist';
 import {
   AlertTriangle,
   ArrowLeft,
   Calculator,
+  ClipboardList,
   Dices,
   GraduationCap,
   RefreshCw,
@@ -32,6 +34,7 @@ interface Automa11ScreenProps {
 
 export function Automa11Screen({ state, onCommitState, onExitToHub }: Automa11ScreenProps) {
   const [subTab, setSubTab] = useState<'planner' | 'vp' | 'teaching'>('planner');
+  const [showSetupChecklist, setShowSetupChecklist] = useState(false);
   const [vpEntries, setVpEntries] = useState<AutomaVpInput[]>([
     {
       playerName: 'Você (Humano)',
@@ -117,6 +120,18 @@ export function Automa11Screen({ state, onCommitState, onExitToHub }: Automa11Sc
           </button>
           <button
             type="button"
+            onClick={() => setShowSetupChecklist((v) => !v)}
+            className={`min-h-[38px] rounded-lg border px-3 text-xs font-bold ${
+              showSetupChecklist
+                ? 'border-emerald-400 bg-emerald-600 text-white'
+                : 'border-emerald-400/50 bg-[#0d1014] text-emerald-200'
+            }`}
+          >
+            <ClipboardList className="mr-1 inline h-3.5 w-3.5" />
+            Setup Mesa
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab('teaching')}
             className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
               subTab === 'teaching' ? 'hellas-btn-gold' : 'border border-stone-700 bg-[#0d1014] text-stone-300'
@@ -127,6 +142,14 @@ export function Automa11Screen({ state, onCommitState, onExitToHub }: Automa11Sc
           </button>
         </div>
       </div>
+
+      {showSetupChecklist && (
+        <PhysicalSetupChecklist
+          modeId="steelheart-automa"
+          context={{ automaHeroName: heroRow.heroName }}
+          onClose={() => setShowSetupChecklist(false)}
+        />
+      )}
 
       <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/20 px-3.5 py-2 text-xs text-amber-100">
         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />

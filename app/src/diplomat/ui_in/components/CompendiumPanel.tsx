@@ -11,6 +11,7 @@ import {
   WoundRewardBadge,
 } from './HellasArtwork';
 import { ModeTeachingPanel } from './ModeTeachingPanel';
+import { EntitySpotlightModal, type SpotlightTarget } from './EntitySpotlightModal';
 import {
   BookOpen,
   Compass,
@@ -18,6 +19,7 @@ import {
   GraduationCap,
   HelpCircle,
   Landmark,
+  Maximize2,
   Search,
   Shield,
   Skull,
@@ -71,6 +73,7 @@ export function CompendiumPanel() {
   const [hideRemovedUp32, setHideRemovedUp32] = useState(false);
   const [artifactCatFilter, setArtifactCatFilter] = useState<'all' | ArtifactSpec['category']>('all');
   const [upgradeCatFilter, setUpgradeCatFilter] = useState<'all' | ArmyUpgradeSpec['category']>('all');
+  const [spotlight, setSpotlight] = useState<SpotlightTarget | null>(null);
 
   const results = useMemo(() => queryCompendium(query), [query]);
 
@@ -150,7 +153,7 @@ export function CompendiumPanel() {
 
       {tab === 'monsters' && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {results.monsters.map((m) => (
+          {results.monsters.map((m, idx) => (
             <article key={m.id} className="loh-monster-frame overflow-hidden rounded-xl">
               <div className="relative h-44 overflow-hidden border-b border-orange-500/40 bg-[#090b0e]">
                 <img
@@ -160,6 +163,17 @@ export function CompendiumPanel() {
                   loading="lazy"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#120d0d] via-transparent to-black/30" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSpotlight({ kind: 'monster', items: results.monsters, index: idx })
+                  }
+                  className="absolute right-2.5 top-2.5 inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#F0CC7B]/65 bg-black/75 px-2.5 text-[11px] font-bold text-[#F0CC7B] backdrop-blur hover:bg-amber-950/85"
+                  title="Abrir Ficha em Tela Cheia (Modo Mesa/Tablet)"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  Modo Mesa
+                </button>
                 <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-3">
                   <h3 className="font-display text-2xl font-bold uppercase text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
                     {m.name} {m.ptBrName && m.ptBrName !== m.name ? `(${m.ptBrName})` : ''}
@@ -213,7 +227,7 @@ export function CompendiumPanel() {
 
       {tab === 'heroes' && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {results.heroes.map((hero) => {
+          {results.heroes.map((hero, idx) => {
             const theme = HERO_THEME[hero.id];
             return (
               <article
@@ -228,6 +242,17 @@ export function CompendiumPanel() {
                     loading="lazy"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0c0e11] via-transparent to-black/25" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSpotlight({ kind: 'hero', items: results.heroes, index: idx })
+                    }
+                    className="absolute right-2 top-2 inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-cyan-400/60 bg-black/75 px-2 text-[10px] font-bold text-cyan-200 backdrop-blur hover:bg-cyan-950/85"
+                    title="Abrir Ficha do Herói em Tela Cheia (Modo Mesa/Tablet)"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    Zoom
+                  </button>
                   <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-3">
                     <div>
                       <p className="font-hud text-[11px] font-bold uppercase tracking-widest text-cyan-300">
@@ -564,6 +589,16 @@ export function CompendiumPanel() {
 
       {tab === 'teaching' && (
         <ModeTeachingPanel initialModeId="agon-archons" allowSwitchMode={true} />
+      )}
+
+      {spotlight && (
+        <EntitySpotlightModal
+          target={spotlight}
+          onNavigate={(nextIndex) =>
+            setSpotlight((prev) => (prev ? { ...prev, index: nextIndex } : null))
+          }
+          onClose={() => setSpotlight(null)}
+        />
       )}
     </div>
   );
