@@ -17,9 +17,11 @@ import {
   WeaponIcon,
   WoundRewardBadge,
 } from './HellasArtwork';
+import { EntitySpotlightModal, type SpotlightTarget } from './EntitySpotlightModal';
 import {
   Dices,
   AlertOctagon,
+  Maximize2,
   RotateCcw,
   Trophy,
   ShieldAlert,
@@ -95,6 +97,7 @@ export function BattleHuntPanel({
   const [slotStates, setSlotStates] = useState<Record<string, SlotMarkState>>({});
   const [slainRecorded, setSlainRecorded] = useState<boolean>(false);
   const [lastDie, setLastDie] = useState<MonsterDieResult | null>(null);
+  const [spotlight, setSpotlight] = useState<SpotlightTarget | null>(null);
 
   useEffect(() => {
     setSubMode(initialSubMode);
@@ -275,21 +278,39 @@ export function BattleHuntPanel({
           <div className="hellas-panel rounded-2xl p-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1 text-xs sm:col-span-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold uppercase tracking-wider text-[#F0CC7B]">
                     1. Escolha o Monstro da Caçada
                   </span>
-                  {hasMatchMonsters && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setOnlyMatchMonsters((v) => !v)}
-                      className="rounded border border-orange-500/40 bg-orange-950/35 px-2 py-0.5 text-[10px] font-bold uppercase text-orange-200 hover:border-orange-400"
+                      onClick={() => {
+                        const idx = visibleMonsters.findIndex((m) => m.id === effectiveMonsterId);
+                        setSpotlight({
+                          kind: 'monster',
+                          items: visibleMonsters,
+                          index: Math.max(0, idx),
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-[#F0CC7B]/60 bg-amber-950/45 px-2 py-0.5 text-[10px] font-bold uppercase text-[#F0CC7B] hover:bg-amber-900/50"
+                      title="Exibir ficha deste Monstro em Tela Cheia para a mesa"
                     >
-                      {onlyMatchMonsters
-                        ? `Da Mesa (${visibleMonsters.length}) · Ver Todos 15`
-                        : `Todos os 15 · Filtrar Mesa (${matchMonsterIds?.length ?? 0})`}
+                      <Maximize2 className="h-3 w-3" />
+                      Modo Mesa
                     </button>
-                  )}
+                    {hasMatchMonsters && (
+                      <button
+                        type="button"
+                        onClick={() => setOnlyMatchMonsters((v) => !v)}
+                        className="rounded border border-orange-500/40 bg-orange-950/35 px-2 py-0.5 text-[10px] font-bold uppercase text-orange-200 hover:border-orange-400"
+                      >
+                        {onlyMatchMonsters
+                          ? `Da Mesa (${visibleMonsters.length}) · Ver Todos 15`
+                          : `Todos os 15 · Filtrar Mesa (${matchMonsterIds?.length ?? 0})`}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <select
                   value={effectiveMonsterId}
@@ -755,6 +776,20 @@ export function BattleHuntPanel({
                   <div className="flex items-center gap-2.5">
                     {side.heroId && <HeroCrest heroId={side.heroId} />}
                     <h3 className="font-display text-sm font-bold text-[#F0CC7B]">{title}</h3>
+                    {side.heroId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const idx = heroes.findIndex((h) => h.id === side.heroId);
+                          setSpotlight({ kind: 'hero', items: heroes, index: Math.max(0, idx) });
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-cyan-400/50 bg-cyan-950/40 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200 hover:bg-cyan-900/50"
+                        title="Abrir ficha deste Herói em Tela Cheia"
+                      >
+                        <Maximize2 className="h-3 w-3" />
+                        Ficha
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -877,6 +912,15 @@ export function BattleHuntPanel({
             ))}
           </div>
         </div>
+      )}
+      {spotlight && (
+        <EntitySpotlightModal
+          target={spotlight}
+          onNavigate={(nextIndex) =>
+            setSpotlight((prev) => (prev ? { ...prev, index: nextIndex } : null))
+          }
+          onClose={() => setSpotlight(null)}
+        />
       )}
     </div>
   );

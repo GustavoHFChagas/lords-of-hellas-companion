@@ -31,6 +31,7 @@ import {
   resolveArchonClash,
 } from '../../src/logic/solo/frente3Slot';
 import { ALL_MODE_TEACHING_GUIDES } from '../../src/logic/data/modeTeachingGuides';
+import { buildPhysicalSetupSpec } from '../../src/logic/data/modeSetupChecklists';
 import { REGISTERED_SOLO_PLUGINS } from '../../src/logic/solo/pluginRegistry';
 import { createSeededRng } from '../../src/diplomat/rng_out';
 
@@ -324,5 +325,35 @@ describe('Fase 4 — Kronos A.I. Extinction, Automa 1.1 & AGÔN (Frente 3)', () 
         expect(step.commonMistake.length).toBeGreaterThan(10);
       }
     }
+  });
+
+  it('gera Checklists de Setup Físico dinâmicos para todos os 4 modos solo (AGÔN, Persa, Kronos, Automa)', () => {
+    const agonSpec = buildPhysicalSetupSpec('agon-archons', {
+      agonArchonCount: 3,
+      agonDifficulty: 'olimpiano',
+      agonRuleset: 'up-3.2',
+      useAtlantisMap: true,
+      useTroyMap: true,
+    });
+    expect(agonSpec.steps).toHaveLength(5);
+    expect(agonSpec.boardSide).toContain('Atlantis');
+    expect(agonSpec.boardSide).toContain('Troy');
+    expect(agonSpec.steps[1]?.detail).toContain('+2 Hoplites extras');
+
+    const persianSpec = buildPhysicalSetupSpec('persian-invasion');
+    expect(persianSpec.steps).toHaveLength(4);
+    expect(persianSpec.boardSide).toContain('VERSO');
+
+    const kronosSpec = buildPhysicalSetupSpec('kronos-extinction', {
+      kronosDifficulty: 'hard',
+      kronosPlayerCount: 2,
+    });
+    expect(kronosSpec.steps).toHaveLength(4);
+    expect(kronosSpec.steps[1]?.title).toContain('Corinthia');
+
+    const automaSpec = buildPhysicalSetupSpec('steelheart-automa', { automaHeroName: 'Leonidas' });
+    expect(automaSpec.steps).toHaveLength(4);
+    expect(automaSpec.title).toContain('Leonidas');
+    expect(automaSpec.steps[0]?.detail).toContain('Bluff');
   });
 });

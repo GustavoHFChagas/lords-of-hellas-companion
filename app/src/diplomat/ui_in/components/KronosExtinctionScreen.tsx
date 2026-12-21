@@ -12,8 +12,10 @@ import {
 } from '../../../controllers/kronosController';
 import { LohMonsterIcon, LohMonumentIcon, LohTempleIcon } from './HellasArtwork';
 import { ModeTeachingPanel } from './ModeTeachingPanel';
+import { PhysicalSetupChecklist } from './PhysicalSetupChecklist';
 import {
   ArrowLeft,
+  ClipboardList,
   Flame,
   GraduationCap,
   Layers,
@@ -54,6 +56,7 @@ export function KronosExtinctionScreen({
 }: KronosExtinctionScreenProps) {
   const [showNewConfig, setShowNewConfig] = useState(false);
   const [showTeaching, setShowTeaching] = useState(false);
+  const [showSetupChecklist, setShowSetupChecklist] = useState(false);
   const [cfgDiff, setCfgDiff] = useState<KronosDifficulty>(state.difficulty);
   const [cfgHarder, setCfgHarder] = useState<boolean>(state.harderAnger);
   const [cfgPlayers, setCfgPlayers] = useState<1 | 2 | 3>(state.playerCount);
@@ -119,6 +122,18 @@ export function KronosExtinctionScreen({
               </button>
               <button
                 type="button"
+                onClick={() => setShowSetupChecklist((v) => !v)}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold ${
+                  showSetupChecklist
+                    ? 'border-emerald-400 bg-emerald-600 text-white'
+                    : 'border-emerald-400/50 bg-black/70 text-emerald-200'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                Setup Mesa
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowTeaching((v) => !v)}
                 className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${
                   showTeaching
@@ -155,6 +170,18 @@ export function KronosExtinctionScreen({
           </div>
         </div>
       </div>
+
+      {/* Checklist de Setup Físico — Kronos */}
+      {showSetupChecklist && (
+        <PhysicalSetupChecklist
+          modeId="kronos-extinction"
+          context={{
+            kronosDifficulty: state.difficulty,
+            kronosPlayerCount: state.playerCount,
+          }}
+          onClose={() => setShowSetupChecklist(false)}
+        />
+      )}
 
       {/* Teaching Mode Embutido — Kronos A.I. Extinction */}
       {showTeaching && (
