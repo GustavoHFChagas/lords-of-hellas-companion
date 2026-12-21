@@ -22,6 +22,7 @@ import type { PersianCampaignState } from '../../models/persianCampaign';
 import type { KronosDifficulty, KronosExtinctionState } from '../../models/kronosExtinction';
 import type { Automa11State } from '../../models/automa11';
 import type { AgonDifficulty, AgonState } from '../../models/agon';
+import type { AgonCampaignState } from '../../models/agonCampaign';
 import type { RulesetId } from '../../models/ruleset';
 import {
   getInitialPwaStatus,
@@ -55,6 +56,11 @@ import {
   startNewAgonSession,
   type AgonArchonSetupChoice,
 } from '../../controllers/agonController';
+import {
+  launchAgonMatchForCurrentAct,
+  loadSavedAgonCampaign,
+  persistAgonCampaign,
+} from '../../controllers/agonCampaignController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
 import { SetupWizard } from './components/SetupWizard';
 import { CompetitiveTable } from './components/CompetitiveTable';
@@ -138,6 +144,7 @@ export function App() {
   const [agonState, setAgonState] = useState<AgonState | null>(null);
   const [agonUndo, setAgonUndo] = useState<AgonState[]>([]);
   const [agonRedo, setAgonRedo] = useState<AgonState[]>([]);
+  const [agonCampaign, setAgonCampaign] = useState<AgonCampaignState | null>(null);
 
   useEffect(() => watchPwaStatus(setPwaStatus), []);
 
@@ -153,6 +160,9 @@ export function App() {
     });
     void loadSavedAgonSession().then((saved) => {
       if (saved) setAgonState(saved);
+    });
+    void loadSavedAgonCampaign().then((saved) => {
+      if (saved) setAgonCampaign(saved);
     });
   }, []);
 
@@ -270,6 +280,21 @@ export function App() {
     setAgonUndo((u) => [...u, agonState]);
     setAgonState(next);
     void persistAgonSession(next);
+  };
+
+  const commitAgonCampaign = useCallback((next: AgonCampaignState) => {
+    setAgonCampaign(next);
+    void persistAgonCampaign(next);
+  }, []);
+
+  const handleLaunchCampaignAct = (campaign: AgonCampaignState) => {
+    const { nextCampaign, matchState: actMatch } = launchAgonMatchForCurrentAct(campaign);
+    setAgonCampaign(nextCampaign);
+    setAgonState(actMatch);
+    setAgonUndo([]);
+    setAgonRedo([]);
+    void persistAgonCampaign(nextCampaign);
+    void persistAgonSession(actMatch);
   };
 
   const commitPersianState = useCallback((next: PersianCampaignState) => {
@@ -709,9 +734,12 @@ export function App() {
         {screen === 'agon' && agonState && (
           <AgonArchonsScreen
             state={agonState}
+            campaign={agonCampaign}
             canUndo={agonUndo.length > 0}
             canRedo={agonRedo.length > 0}
             onCommitState={commitAgonState}
+            onCommitCampaign={commitAgonCampaign}
+            onLaunchCampaignAct={handleLaunchCampaignAct}
             onStartFresh={handleFreshAgon}
             onUndo={handleAgonUndo}
             onRedo={handleAgonRedo}

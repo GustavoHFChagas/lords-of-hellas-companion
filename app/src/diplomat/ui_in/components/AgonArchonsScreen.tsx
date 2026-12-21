@@ -10,6 +10,7 @@ import type {
   AgonSeal,
   AgonState,
 } from '../../../models/agon';
+import type { AgonCampaignState } from '../../../models/agonCampaign';
 import {
   AGON_DOCTRINES,
   AGON_HERO_SIGNATURES,
@@ -22,14 +23,17 @@ import {
   rollRandomAgonRoster,
   type AgonArchonSetupChoice,
 } from '../../../controllers/agonController';
+import { getDecreeForAct } from '../../../controllers/agonCampaignController';
 import { HellasSvgMap, type MapActionHint } from './HellasSvgMap';
 import { ModeTeachingPanel } from './ModeTeachingPanel';
+import { AgonCampaignPanel } from './AgonCampaignPanel';
 import { HeroCrest, LohBattleIcon, LohHelmIcon, LohMonumentIcon } from './HellasArtwork';
 import {
   AlertOctagon,
   ArrowLeft,
   BookOpen,
   Crosshair,
+  Crown,
   Dices,
   Flame,
   GraduationCap,
@@ -47,9 +51,12 @@ import {
 
 interface AgonArchonsScreenProps {
   readonly state: AgonState;
+  readonly campaign: AgonCampaignState | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly onCommitState: (next: AgonState) => void;
+  readonly onCommitCampaign: (next: AgonCampaignState) => void;
+  readonly onLaunchCampaignAct: (campaign: AgonCampaignState) => void;
   readonly onStartFresh: (
     difficulty: AgonDifficulty,
     ruleset: RulesetId,
@@ -62,7 +69,7 @@ interface AgonArchonsScreenProps {
   readonly onExitToHub: () => void;
 }
 
-type AgonTab = 'archons' | 'map' | 'teaching' | 'rules';
+type AgonTab = 'archons' | 'map' | 'chronicles' | 'teaching' | 'rules';
 
 const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV'] as const;
 
@@ -90,9 +97,12 @@ const SEAL_LABELS: readonly { id: AgonSeal; label: string; qty: number }[] = [
 
 export function AgonArchonsScreen({
   state,
+  campaign,
   canUndo,
   canRedo,
   onCommitState,
+  onCommitCampaign,
+  onLaunchCampaignAct,
   onStartFresh,
   onUndo,
   onRedo,
@@ -317,12 +327,37 @@ export function AgonArchonsScreen({
         </div>
       </div>
 
-      {/* Navegação interna: Arcontes & Duelos | Mapa Real | Teaching | Regras & 10 Doutrinas */}
-      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {/* Faixa de Crônica Ativa (quando há Campanha em andamento) */}
+      {campaign && !campaign.completed && (
+        <div className="hellas-panel flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F0CC7B]/45 bg-amber-950/20 px-3.5 py-2 text-xs">
+          <div className="flex items-center gap-2">
+            <Crown className="h-4 w-4 shrink-0 text-[#F0CC7B]" />
+            <span>
+              <strong className="text-[#F0CC7B]">
+                {campaign.title} — Ato {campaign.currentAct}/{campaign.length}:
+              </strong>{' '}
+              <span className="text-stone-200">
+                {getDecreeForAct(campaign.length, campaign.currentAct).tableRule}
+              </span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab('chronicles')}
+            className="rounded-lg border border-[#F0CC7B]/60 bg-black/60 px-2.5 py-1 font-bold text-[#F0CC7B] hover:bg-amber-950/60"
+          >
+            Abrir Crônica
+          </button>
+        </div>
+      )}
+
+      {/* Navegação interna: Arcontes & Duelos | Mapa Real | Crônicas | Teaching | Regras */}
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {(
           [
             { id: 'archons', label: 'Arcontes & Duelos', icon: LohHelmIcon },
             { id: 'map', label: 'Mapa Real', icon: MapIcon },
+            { id: 'chronicles', label: 'Crônicas (Campanha)', icon: Crown },
             { id: 'teaching', label: 'Teaching', icon: GraduationCap },
             { id: 'rules', label: 'Regras & 10 Doutrinas', icon: BookOpen },
           ] as const
@@ -1137,7 +1172,22 @@ export function AgonArchonsScreen({
       )}
 
       {/* ================================================================ */}
-      {/* ABA 3: TEACHING MODE INTERATIVO DO AGÔN (PASSO A PASSO + TURNO 1)*/}
+      {/* ABA 3: CRÔNICAS DOS ARCONTES (MODO CAMPANHA 3 OU 5 ATOS)         */}
+      {/* ================================================================ */}
+      {tab === 'chronicles' && (
+        <AgonCampaignPanel
+          campaign={campaign}
+          activeMatch={state}
+          onCommitCampaign={onCommitCampaign}
+          onLaunchActMatch={(c) => {
+            onLaunchCampaignAct(c);
+            setTab('archons');
+          }}
+        />
+      )}
+
+      {/* ================================================================ */}
+      {/* ABA 4: TEACHING MODE INTERATIVO DO AGÔN (PASSO A PASSO + TURNO 1)*/}
       {/* ================================================================ */}
       {tab === 'teaching' && (
         <ModeTeachingPanel initialModeId="agon-archons" allowSwitchMode={false} />
