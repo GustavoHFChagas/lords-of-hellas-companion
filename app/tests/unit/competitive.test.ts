@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { searchCompendium } from '../../src/adapters/competitiveVm';
 import type { CompetitiveSetupConfig } from '../../src/models/competitive';
 import {
   createInitialCompetitiveMatch,
@@ -292,5 +293,24 @@ describe('Fase 1 — Catálogos & Motores Competitivos (TDD)', () => {
     state = advanceTempleTrackManual(state);
     expect(state.templesTrackBuilt).toBe(2);
     expect(state.blessingDraftPending).toBe(true);
+  });
+
+  it('valida Compêndio Expandido offline: Blessings (28), Artifacts (22), Quests (14) e Army Upgrades (12)', () => {
+    const all = searchCompendium('');
+    expect(all.blessings).toHaveLength(28);
+    expect(all.artifacts).toHaveLength(22);
+    expect(all.quests).toHaveLength(14);
+    expect(all.armyUpgrades).toHaveLength(12);
+
+    // 21 Blessings e 4 Neutral Artifacts marcados como removidos no UP 3.2
+    expect(all.blessings.filter((b) => b.removedInUp32)).toHaveLength(21);
+    expect(all.artifacts.filter((a) => a.removedInUp32)).toHaveLength(4);
+    expect(all.artifacts.filter((a) => a.category === 'god')).toHaveLength(8);
+
+    // Busca textual offline em cada categoria
+    expect(searchCompendium('Thunder of Zeus').artifacts.some((a) => a.id === 'art-thunder-zeus')).toBe(true);
+    expect(searchCompendium('Golden Fleece').quests.some((q) => q.id === 'quest-golden-fleece')).toBe(true);
+    expect(searchCompendium('Automaton').armyUpgrades.some((u) => u.id === 'upg-construct-automaton')).toBe(true);
+    expect(searchCompendium('Armory').blessings.some((b) => b.id === 'bl-zeus-armory')).toBe(true);
   });
 });

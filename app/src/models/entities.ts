@@ -106,3 +106,55 @@ export interface TeachingChapter {
   readonly bulletPoints: readonly string[];
   readonly tableTip: string;
 }
+
+export type CardExpansionSource =
+  | 'base'
+  | 'dark-ages'
+  | 'atlantis'
+  | 'troy'
+  | 'apollo'
+  | 'city-of-steel'
+  | 'warlord'
+  | 'terrain';
+
+export interface BlessingSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly god: Exclude<MonumentId, 'atlas'>;
+  readonly source: CardExpansionSource;
+  readonly timing: 'passiva' | 'acao-especial' | 'batalha' | 'cacada' | 'recrutamento';
+  readonly effect: string;
+  readonly removedInUp32?: boolean;
+  readonly up32Note?: string;
+}
+
+export interface ArtifactSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly category: 'god' | 'neutral' | 'monster';
+  readonly source: CardExpansionSource;
+  readonly origin: string;
+  readonly reusable: boolean;
+  readonly effect: string;
+  readonly removedInUp32?: boolean;
+}
+
+export interface QuestSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly source: CardExpansionSource;
+  readonly region: string;
+  readonly up32AltRegion?: string;
+  readonly requirements: string;
+  readonly reward: string;
+  readonly tableNote?: string;
+}
+
+export interface ArmyUpgradeSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly category: 'army-upgrade' | 'construct' | 'muse' | 'training' | 'terrain';
+  readonly source: CardExpansionSource;
+  readonly costOrTrigger: string;
+  readonly effect: string;
+}
