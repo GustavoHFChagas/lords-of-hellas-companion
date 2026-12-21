@@ -9,6 +9,7 @@ import {
   WeaponIcon,
   WoundRewardBadge,
 } from './HellasArtwork';
+import { ModeTeachingPanel } from './ModeTeachingPanel';
 import { Search, BookOpen, GraduationCap, Skull, Shield, Landmark, HelpCircle } from 'lucide-react';
 
 type CompendiumTab = 'heroes' | 'monsters' | 'monuments' | 'combat' | 'faq' | 'teaching';
@@ -16,7 +17,6 @@ type CompendiumTab = 'heroes' | 'monsters' | 'monuments' | 'combat' | 'faq' | 't
 export function CompendiumPanel() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<CompendiumTab>('monsters');
-  const [activeTeachingStep, setActiveTeachingStep] = useState<number>(1);
 
   const results = useMemo(() => queryCompendium(query), [query]);
 
@@ -43,7 +43,7 @@ export function CompendiumPanel() {
             { id: 'faq', label: `Multi FAQ (${results.faqs.length})`, icon: HelpCircle },
             {
               id: 'teaching',
-              label: `Teaching (${results.teachingChapters.length})`,
+              label: 'Teaching (6 Modos)',
               icon: GraduationCap,
             },
           ] as const
@@ -249,44 +249,7 @@ export function CompendiumPanel() {
       )}
 
       {tab === 'teaching' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-1.5">
-            {results.teachingChapters.map((ch) => (
-              <button
-                key={ch.step}
-                type="button"
-                onClick={() => setActiveTeachingStep(ch.step)}
-                className={`min-h-[38px] rounded-lg px-3 font-hud text-xs font-bold ${
-                  activeTeachingStep === ch.step
-                    ? 'hellas-btn-gold'
-                    : 'hellas-panel text-stone-300'
-                }`}
-              >
-                Cap. {ch.step}
-              </button>
-            ))}
-          </div>
-
-          {results.teachingChapters
-            .filter((ch) => (query ? true : ch.step === activeTeachingStep))
-            .map((ch) => (
-              <article key={ch.step} className="hellas-panel rounded-2xl border-cyan-500/40 p-5">
-                <span className="font-hud text-xs font-bold uppercase tracking-wider text-cyan-300">
-                  Capítulo {ch.step} · ~{ch.durationMin} min
-                </span>
-                <h3 className="mt-1 font-display text-lg font-bold text-[#F0CC7B]">{ch.title}</h3>
-                <p className="mt-1 text-sm text-stone-200">{ch.summary}</p>
-                <ul className="mt-3 space-y-1.5 text-xs text-stone-300">
-                  {ch.bulletPoints.map((pt) => (
-                    <li key={pt}>• {pt}</li>
-                  ))}
-                </ul>
-                <p className="mt-4 rounded-xl border border-[#D4A14A]/40 bg-[#D4A14A]/15 p-3 text-xs text-amber-100">
-                  <strong>Dica de mesa:</strong> {ch.tableTip}
-                </p>
-              </article>
-            ))}
-        </div>
+        <ModeTeachingPanel initialModeId="agon-archons" allowSwitchMode={true} />
       )}
     </div>
   );

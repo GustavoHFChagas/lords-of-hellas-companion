@@ -1,6 +1,6 @@
 import type { RegionSpec } from '../models/board';
 import type { MonumentBoardState, PlayerColor, RegionBoardState } from '../models/competitive';
-import type { MonsterSpec } from '../models/entities';
+import type { HeroId, MonsterSpec } from '../models/entities';
 import type {
   AgonAction,
   AgonDuelDecisionInput,
@@ -15,6 +15,8 @@ import {
   AGON_RULES_CHAPTERS,
   agonArchonsPlugin,
   decideArchonDuelCard,
+  generateRandomAgonRoster,
+  type AgonArchonSetupChoice,
   type AgonSetupConfig,
 } from '../logic/solo/frente3Slot';
 import { getActiveRegionsForMatch, LAND_META } from '../logic/data/boardGraph';
@@ -23,7 +25,15 @@ import { parseSessionRecord, serializeSessionRecord } from '../adapters/saveAdap
 import { listEnvelopesFromIdb, saveEnvelopeToIdb } from '../diplomat/storage_out';
 import { createCryptoSeed, createSeededRng } from '../diplomat/rng_out';
 
+export type { AgonArchonSetupChoice, AgonSetupConfig };
 export { AGON_DOCTRINES, AGON_HERO_SIGNATURES, AGON_ORACLE_DECK, AGON_RULES_CHAPTERS };
+
+export function rollRandomAgonRoster(
+  archonCount: 1 | 2 | 3 | 4,
+  excludedHeroId?: HeroId,
+): readonly AgonArchonSetupChoice[] {
+  return generateRandomAgonRoster(archonCount, createSeededRng(createCryptoSeed()), excludedHeroId);
+}
 
 const AGON_SESSION_ID = 'agon-archons-active-session';
 const ARCHON_FALLBACK_COLORS: readonly PlayerColor[] = ['red', 'yellow', 'green', 'purple', 'orange'];

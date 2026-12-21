@@ -10,7 +10,11 @@ export type AgonDoctrineId =
   | 'hierofante'
   | 'arquiteto'
   | 'talassocrata'
-  | 'forjador';
+  | 'forjador'
+  | 'espartano'
+  | 'oraculo'
+  | 'tirano'
+  | 'mirmidao';
 
 export type AgonSeal = 'ares' | 'dominion' | 'glory' | 'faith' | 'guile' | 'olympus';
 
