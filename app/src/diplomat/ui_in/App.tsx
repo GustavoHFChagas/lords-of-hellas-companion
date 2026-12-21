@@ -128,10 +128,16 @@ export function App() {
   const [persianRedo, setPersianRedo] = useState<PersianCampaignState[]>([]);
 
   const [kronosState, setKronosState] = useState<KronosExtinctionState | null>(null);
+  const [kronosUndo, setKronosUndo] = useState<KronosExtinctionState[]>([]);
+  const [kronosRedo, setKronosRedo] = useState<KronosExtinctionState[]>([]);
+
   const [automaState, setAutomaState] = useState<Automa11State>(() =>
     startAutoma11Session('leonidas'),
   );
+
   const [agonState, setAgonState] = useState<AgonState | null>(null);
+  const [agonUndo, setAgonUndo] = useState<AgonState[]>([]);
+  const [agonRedo, setAgonRedo] = useState<AgonState[]>([]);
 
   useEffect(() => watchPwaStatus(setPwaStatus), []);
 
@@ -151,7 +157,13 @@ export function App() {
   }, []);
 
   const commitKronosState = useCallback((next: KronosExtinctionState) => {
-    setKronosState(next);
+    setKronosState((prev) => {
+      if (prev) {
+        setKronosUndo((u) => [...u.slice(-29), prev]);
+      }
+      return next;
+    });
+    setKronosRedo([]);
     void persistKronosSession(next);
   }, []);
 
@@ -159,6 +171,8 @@ export function App() {
     if (!kronosState) {
       const fresh = startNewKronosSession('easy', false, 1);
       setKronosState(fresh);
+      setKronosUndo([]);
+      setKronosRedo([]);
       void persistKronosSession(fresh);
     }
     setScreen('kronos');
@@ -171,11 +185,39 @@ export function App() {
   ) => {
     const fresh = startNewKronosSession(difficulty, harderAnger, playerCount);
     setKronosState(fresh);
+    setKronosUndo([]);
+    setKronosRedo([]);
     void persistKronosSession(fresh);
   };
 
+  const handleKronosUndo = () => {
+    if (kronosUndo.length === 0 || !kronosState) return;
+    const prev = kronosUndo[kronosUndo.length - 1];
+    if (!prev) return;
+    setKronosUndo((u) => u.slice(0, -1));
+    setKronosRedo((r) => [...r, kronosState]);
+    setKronosState(prev);
+    void persistKronosSession(prev);
+  };
+
+  const handleKronosRedo = () => {
+    if (kronosRedo.length === 0 || !kronosState) return;
+    const next = kronosRedo[kronosRedo.length - 1];
+    if (!next) return;
+    setKronosRedo((r) => r.slice(0, -1));
+    setKronosUndo((u) => [...u, kronosState]);
+    setKronosState(next);
+    void persistKronosSession(next);
+  };
+
   const commitAgonState = useCallback((next: AgonState) => {
-    setAgonState(next);
+    setAgonState((prev) => {
+      if (prev) {
+        setAgonUndo((u) => [...u.slice(-29), prev]);
+      }
+      return next;
+    });
+    setAgonRedo([]);
     void persistAgonSession(next);
   }, []);
 
@@ -183,6 +225,8 @@ export function App() {
     if (!agonState) {
       const fresh = startNewAgonSession({ difficulty: 'estrategos', ruleset: 'official' });
       setAgonState(fresh);
+      setAgonUndo([]);
+      setAgonRedo([]);
       void persistAgonSession(fresh);
     }
     setScreen('agon');
@@ -203,7 +247,29 @@ export function App() {
       archons,
     });
     setAgonState(fresh);
+    setAgonUndo([]);
+    setAgonRedo([]);
     void persistAgonSession(fresh);
+  };
+
+  const handleAgonUndo = () => {
+    if (agonUndo.length === 0 || !agonState) return;
+    const prev = agonUndo[agonUndo.length - 1];
+    if (!prev) return;
+    setAgonUndo((u) => u.slice(0, -1));
+    setAgonRedo((r) => [...r, agonState]);
+    setAgonState(prev);
+    void persistAgonSession(prev);
+  };
+
+  const handleAgonRedo = () => {
+    if (agonRedo.length === 0 || !agonState) return;
+    const next = agonRedo[agonRedo.length - 1];
+    if (!next) return;
+    setAgonRedo((r) => r.slice(0, -1));
+    setAgonUndo((u) => [...u, agonState]);
+    setAgonState(next);
+    void persistAgonSession(next);
   };
 
   const commitPersianState = useCallback((next: PersianCampaignState) => {
@@ -622,8 +688,12 @@ export function App() {
         {screen === 'kronos' && kronosState && (
           <KronosExtinctionScreen
             state={kronosState}
+            canUndo={kronosUndo.length > 0}
+            canRedo={kronosRedo.length > 0}
             onCommitState={commitKronosState}
             onStartFresh={handleFreshKronos}
+            onUndo={handleKronosUndo}
+            onRedo={handleKronosRedo}
             onExitToHub={() => setScreen('hub')}
           />
         )}
@@ -639,8 +709,12 @@ export function App() {
         {screen === 'agon' && agonState && (
           <AgonArchonsScreen
             state={agonState}
+            canUndo={agonUndo.length > 0}
+            canRedo={agonRedo.length > 0}
             onCommitState={commitAgonState}
             onStartFresh={handleFreshAgon}
+            onUndo={handleAgonUndo}
+            onRedo={handleAgonRedo}
             onExitToHub={() => setScreen('hub')}
           />
         )}

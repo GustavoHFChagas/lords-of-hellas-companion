@@ -45,6 +45,9 @@ interface HellasSvgMapProps {
     Record<string, { readonly name: string; readonly color: string; readonly stroke: string }>
   >;
   readonly actionHint?: MapActionHint | null;
+  readonly highlightedRegionIds?: readonly string[];
+  readonly highlightTone?: 'target' | 'hubris';
+  readonly highlightLabel?: string;
   readonly onDismissHint?: () => void;
   readonly onOpenBattle?: () => void;
   readonly onUpdateRegion: (regionId: string, patch: Partial<RegionBoardState>) => void;
@@ -74,6 +77,9 @@ export function HellasSvgMap({
   monsters,
   landMeta,
   actionHint,
+  highlightedRegionIds,
+  highlightTone = 'target',
+  highlightLabel,
   onDismissHint,
   onOpenBattle,
   onUpdateRegion,
@@ -82,6 +88,11 @@ export function HellasSvgMap({
   const [focus, setFocus] = useState<MapFocusPreset>('full');
   const [showOverlay, setShowOverlay] = useState<boolean>(true);
   const [quickDie, setQuickDie] = useState<MonsterDieResult | null>(null);
+
+  const highlightedSet = useMemo(
+    () => new Set(highlightedRegionIds ?? []),
+    [highlightedRegionIds],
+  );
 
   const regionById = useMemo(
     () => new Map(activeRegions.map((r) => [r.id, r])),
@@ -184,6 +195,21 @@ export function HellasSvgMap({
           </button>
         </div>
 
+        {highlightLabel && highlightedSet.size > 0 && (
+          <div
+            className={`mb-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+              highlightTone === 'hubris'
+                ? 'border-red-400/70 bg-red-950/60 text-red-100'
+                : 'border-cyan-400/60 bg-cyan-950/45 text-cyan-100'
+            }`}
+          >
+            <span className="mr-1.5 inline-block h-2.5 w-2.5 animate-pulse rounded-full align-middle"
+              style={{ backgroundColor: highlightTone === 'hubris' ? '#F87171' : '#22D3EE' }}
+            />
+            {highlightLabel}
+          </div>
+        )}
+
         {/* Mapa REAL do tabuleiro 36x36 com pinos interativos por cima */}
         <div className="relative overflow-hidden rounded-lg border-2 border-[#3a3d40] bg-[#070b10]">
           <svg
@@ -208,6 +234,7 @@ export function HellasSvgMap({
                   ? playerById.get(regState.ownerPlayerId)
                   : null;
                 const isSelected = selectedId === region.id;
+                const isHighlighted = highlightedSet.has(region.id);
                 const monumentInRegion = Object.values(state.monuments).find(
                   (m) => m.regionId === region.id,
                 );
@@ -229,6 +256,30 @@ export function HellasSvgMap({
                   >
                     {/* Área de toque generosa */}
                     <circle r={34} fill="transparent" />
+
+                    {/* Anel de Alvo / Húbris (AGÔN) */}
+                    {isHighlighted && (
+                      <>
+                        <circle
+                          r={34}
+                          fill={
+                            highlightTone === 'hubris'
+                              ? 'rgba(239, 68, 68, 0.28)'
+                              : 'rgba(34, 211, 238, 0.22)'
+                          }
+                          stroke={highlightTone === 'hubris' ? '#F87171' : '#22D3EE'}
+                          strokeWidth={4}
+                          strokeDasharray="8 4"
+                          className="animate-pulse"
+                        />
+                        <circle
+                          r={27}
+                          fill="none"
+                          stroke={highlightTone === 'hubris' ? '#FCA5A5' : '#67E8F9'}
+                          strokeWidth={1.8}
+                        />
+                      </>
+                    )}
 
                     {/* Anel de seleção */}
                     {isSelected && (

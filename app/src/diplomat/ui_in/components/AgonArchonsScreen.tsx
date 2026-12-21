@@ -14,6 +14,7 @@ import {
   AGON_DOCTRINES,
   AGON_HERO_SIGNATURES,
   AGON_RULES_CHAPTERS,
+  computeAgonTargetHighlights,
   dispatchAgonAction,
   evaluateArchonDuel,
   getAgonOutcome,
@@ -28,20 +29,26 @@ import {
   AlertOctagon,
   ArrowLeft,
   BookOpen,
+  Crosshair,
   Dices,
   Flame,
   GraduationCap,
   Layers,
   Map as MapIcon,
+  Redo2,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
   Sparkles,
   Swords,
+  Trophy,
+  Undo2,
 } from 'lucide-react';
 
 interface AgonArchonsScreenProps {
   readonly state: AgonState;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
   readonly onCommitState: (next: AgonState) => void;
   readonly onStartFresh: (
     difficulty: AgonDifficulty,
@@ -50,6 +57,8 @@ interface AgonArchonsScreenProps {
     useAtlantisMap: boolean,
     useTroyMap: boolean,
   ) => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
   readonly onExitToHub: () => void;
 }
 
@@ -81,12 +90,17 @@ const SEAL_LABELS: readonly { id: AgonSeal; label: string; qty: number }[] = [
 
 export function AgonArchonsScreen({
   state,
+  canUndo,
+  canRedo,
   onCommitState,
   onStartFresh,
+  onUndo,
+  onRedo,
   onExitToHub,
 }: AgonArchonsScreenProps) {
   const [tab, setTab] = useState<AgonTab>('archons');
   const [mapHint, setMapHint] = useState<MapActionHint | null>(null);
+  const [focusedMapArchonId, setFocusedMapArchonId] = useState<string | undefined>(undefined);
 
   const [showNew, setShowNew] = useState(false);
   const [cfgDiff, setCfgDiff] = useState<AgonDifficulty>(state.difficulty);
@@ -173,6 +187,10 @@ export function AgonArchonsScreen({
 
   const outcome = useMemo(() => getAgonOutcome(state), [state]);
   const mapVm = useMemo(() => projectAgonMapViewModel(state), [state]);
+  const mapHighlight = useMemo(
+    () => computeAgonTargetHighlights(state, focusedMapArchonId),
+    [state, focusedMapArchonId],
+  );
   const act = (action: AgonAction) => onCommitState(dispatchAgonAction(state, action));
 
   const duelArchon =
@@ -212,6 +230,7 @@ export function AgonArchonsScreen({
       state.hubrisAlert !== 'none'
         ? `⚠ HÚBRIS ATIVO (${state.hubrisRegionNote}): redirecione para a Região Crítica! `
         : '';
+    setFocusedMapArchonId(archonId);
     setMapHint({
       actionId: a.lastResolvedAction ?? 'archon-move',
       title: `${a.name} · ${a.lastResolvedAction?.toUpperCase() ?? 'MOVIMENTO'} (${a.lastCard?.movement ?? 'EXPANSÃO'})`,
@@ -242,6 +261,26 @@ export function AgonArchonsScreen({
               Hub
             </button>
             <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={onUndo}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-600 bg-black/70 px-2.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B] disabled:opacity-35"
+                title="Desfazer última ação"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Undo
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={onRedo}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-600 bg-black/70 px-2.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B] disabled:opacity-35"
+                title="Refazer ação"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+                Redo
+              </button>
               <button
                 type="button"
                 onClick={() => act({ type: 'RESET_ALL_TOKENS', triggeredBy: 'Jogador Humano' })}
@@ -495,13 +534,25 @@ export function AgonArchonsScreen({
       )}
 
       {outcome.status !== 'ongoing' && (
-        <div className="flex items-center gap-3 rounded-2xl border-2 border-rose-500 bg-rose-950/90 p-4">
-          <ShieldAlert className="h-8 w-8 shrink-0 text-rose-300" />
+        <div
+          className={`flex items-center gap-3 rounded-2xl border-2 p-4 ${
+            outcome.status === 'victory'
+              ? 'border-emerald-400 bg-emerald-950/90'
+              : 'border-rose-500 bg-rose-950/90'
+          }`}
+        >
+          {outcome.status === 'victory' ? (
+            <Trophy className="h-8 w-8 shrink-0 text-[#F0CC7B]" />
+          ) : (
+            <ShieldAlert className="h-8 w-8 shrink-0 text-rose-300" />
+          )}
           <div>
             <p className="font-display text-2xl font-bold uppercase text-white">
-              UM ARCONTE CONQUISTOU HELLAS!
+              {outcome.status === 'victory'
+                ? 'VOCÊ CONQUISTOU HELLAS — VITÓRIA!'
+                : 'UM ARCONTE CONQUISTOU HELLAS!'}
             </p>
-            <p className="text-xs text-rose-100">{outcome.reason}</p>
+            <p className="text-xs text-stone-100">{outcome.reason}</p>
           </div>
         </div>
       )}
@@ -511,14 +562,91 @@ export function AgonArchonsScreen({
       {/* ================================================================ */}
       {tab === 'archons' && (
         <div className="space-y-4">
-          {/* ALERTA DE HÚBRIS */}
+          {/* PLACAR DO JOGADOR (SINCRONIZADO COM O MAPA REAL) */}
+          <section className="hellas-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/45 p-3.5 text-xs">
+            <div>
+              <p className="font-hud text-[10px] font-bold uppercase tracking-widest text-cyan-300">
+                Sincronização Automática com Mapa Real
+              </p>
+              <p className="font-display text-xl font-bold uppercase text-white">
+                Seu Progresso de Vitória (Você · Azul)
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="rounded-lg border border-stone-700 bg-[#0d1014] px-3 py-1.5 text-center">
+                <p className="text-[9px] uppercase text-stone-400">Lands (Mapa)</p>
+                <p className="font-hud text-lg font-bold text-[#F0CC7B]">
+                  {state.playerLandsControlled ?? 0} / 2
+                </p>
+              </div>
+              <div className="rounded-lg border border-stone-700 bg-[#0d1014] px-3 py-1.5 text-center">
+                <p className="text-[9px] uppercase text-stone-400">Templos (Mapa)</p>
+                <p className="font-hud text-lg font-bold text-emerald-300">
+                  {state.playerTemplesControlled ?? 0} / 5
+                </p>
+              </div>
+              <div className="rounded-lg border border-stone-700 bg-[#0d1014] px-2.5 py-1.5 text-center">
+                <p className="text-[9px] uppercase text-stone-400">Monstros / 3</p>
+                <div className="mt-0.5 flex items-center justify-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => act({ type: 'ADJUST_PLAYER_MONSTERS', delta: -1 })}
+                    className="h-5 w-5 rounded bg-stone-800 font-bold text-white"
+                  >
+                    -
+                  </button>
+                  <span className="font-hud text-base font-bold text-orange-300">
+                    {state.playerMonstersSlain ?? 0}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => act({ type: 'ADJUST_PLAYER_MONSTERS', delta: 1 })}
+                    className="h-5 w-5 rounded bg-stone-800 font-bold text-white"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('map')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-cyan-400/55 bg-cyan-950/40 px-3 text-xs font-bold text-cyan-200 hover:bg-cyan-900/50"
+              >
+                <MapIcon className="h-4 w-4" />
+                Atualizar no Mapa
+              </button>
+            </div>
+          </section>
+
+          {/* ALERTA DE HÚBRIS (AUTO + OVERRIDE MANUAL) */}
           <section className="hellas-panel rounded-2xl border border-amber-500/40 p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-display text-lg font-bold uppercase text-amber-300">
                 <AlertOctagon className="h-4 w-4" />
-                Alerta de Húbris (Reação Dinâmica às 4 Vitórias)
+                Alerta de Húbris
+                <span
+                  className={`rounded-full border px-2 py-0.5 font-hud text-[10px] font-bold uppercase ${
+                    state.hubrisAutoMode !== false
+                      ? 'border-emerald-400/50 bg-emerald-950/50 text-emerald-200'
+                      : 'border-amber-400/50 bg-amber-950/50 text-amber-200'
+                  }`}
+                >
+                  {state.hubrisAutoMode !== false ? 'AUTO-MAPA' : 'MANUAL'}
+                </span>
               </span>
               <div className="flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  onClick={() => act({ type: 'SET_HUBRIS_AUTO' })}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                    state.hubrisAutoMode !== false
+                      ? 'border-emerald-400 bg-emerald-600 text-white'
+                      : 'border-stone-700 bg-[#0d1014] text-emerald-300'
+                  }`}
+                  title="Detectar Húbris automaticamente a partir do Mapa Real, Monumentos e Monstros"
+                >
+                  ✦ Auto
+                </button>
                 {HUBRIS_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -955,12 +1083,50 @@ export function AgonArchonsScreen({
             </div>
           </div>
 
+          {/* Seletor de Mira (Destaque Visual das Regiões Alvo por Arconte ou Húbris) */}
+          <div className="hellas-panel flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-display text-lg font-bold uppercase text-cyan-300">
+              <Crosshair className="h-4 w-4" />
+              Mira Tática no Mapa (Regiões Alvo)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFocusedMapArchonId(undefined)}
+                className={`min-h-[32px] rounded-lg border px-2.5 text-[11px] font-bold ${
+                  focusedMapArchonId === undefined
+                    ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100'
+                    : 'border-stone-700 bg-[#0d1014] text-stone-300'
+                }`}
+              >
+                Arconte Ativo
+              </button>
+              {state.archons.map((a) => (
+                <button
+                  key={`focus-${a.id}`}
+                  type="button"
+                  onClick={() => setFocusedMapArchonId(a.id)}
+                  className={`min-h-[32px] rounded-lg border px-2.5 text-[11px] font-bold ${
+                    focusedMapArchonId === a.id
+                      ? 'hellas-btn-gold'
+                      : 'border-stone-700 bg-[#0d1014] text-stone-300'
+                  }`}
+                >
+                  {a.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <HellasSvgMap
             state={mapVm.boardState}
             activeRegions={mapVm.activeRegions}
             monsters={mapVm.monsters}
             landMeta={mapVm.landMeta}
             actionHint={mapHint}
+            highlightedRegionIds={mapHighlight.regionIds}
+            highlightTone={mapHighlight.isHubris ? 'hubris' : 'target'}
+            highlightLabel={mapHighlight.reason}
             onDismissHint={() => setMapHint(null)}
             onOpenBattle={() => setTab('archons')}
             onUpdateRegion={(regionId, patch) =>

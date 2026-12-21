@@ -19,27 +19,37 @@ import {
   Layers,
   Link2,
   Link2Off,
+  Redo2,
   RotateCcw,
   ShieldAlert,
   Skull,
   Trophy,
+  Undo2,
 } from 'lucide-react';
 
 interface KronosExtinctionScreenProps {
   readonly state: KronosExtinctionState;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
   readonly onCommitState: (next: KronosExtinctionState) => void;
   readonly onStartFresh: (
     difficulty: KronosDifficulty,
     harderAnger: boolean,
     playerCount: 1 | 2 | 3,
   ) => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
   readonly onExitToHub: () => void;
 }
 
 export function KronosExtinctionScreen({
   state,
+  canUndo,
+  canRedo,
   onCommitState,
   onStartFresh,
+  onUndo,
+  onRedo,
   onExitToHub,
 }: KronosExtinctionScreenProps) {
   const [showNewConfig, setShowNewConfig] = useState(false);
@@ -87,6 +97,26 @@ export function KronosExtinctionScreen({
               Hub
             </button>
             <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={onUndo}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-600 bg-black/70 px-2.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B] disabled:opacity-35"
+                title="Desfazer última ação"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Undo
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={onRedo}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-600 bg-black/70 px-2.5 text-xs font-semibold text-stone-200 hover:border-[#F0CC7B] disabled:opacity-35"
+                title="Refazer ação"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+                Redo
+              </button>
               <button
                 type="button"
                 onClick={() => setShowTeaching((v) => !v)}

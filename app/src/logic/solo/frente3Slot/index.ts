@@ -1,3 +1,4 @@
+import type { LandId } from '../../../models/board';
 import type { HeroId } from '../../../models/entities';
 import type { MonumentBoardState, PlayerColor, RegionBoardState } from '../../../models/competitive';
 import type { RngPort } from '../../../models/rng';
@@ -12,6 +13,8 @@ import type {
   AgonDuelDecisionInput,
   AgonDuelDecisionResult,
   AgonHeroSignature,
+  AgonHubrisEvaluation,
+  AgonMapHighlight,
   AgonOracleCard,
   AgonPosture,
   AgonRulesChapter,
@@ -25,7 +28,7 @@ import type {
   SoloOutcome,
 } from '../../../models/soloPlugin';
 import { COMBAT_CARD_CATALOG } from '../../data/combatCards';
-import { getActiveRegionsForMatch } from '../../data/boardGraph';
+import { getActiveRegionsForMatch, LAND_META } from '../../data/boardGraph';
 
 const CARD_BY_ID = new Map(COMBAT_CARD_CATALOG.map((c) => [c.id, c]));
 
@@ -656,10 +659,14 @@ export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): A
     useAtlantisMap,
     useTroyMap,
     playerColor: 'blue',
+    playerLandsControlled: 0,
+    playerTemplesControlled: 0,
+    playerMonstersSlain: 0,
     roundNumber: 1,
     activeArchonIndex: 0,
     oracleDeck: shufflePure(AGON_ORACLE_DECK, rng),
     oracleDiscard: [],
+    hubrisAutoMode: true,
     hubrisAlert: 'none',
     hubrisRegionNote: '',
     archons,
@@ -669,6 +676,315 @@ export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): A
     eventLog: [
       `AGÔN: A Guerra dos Arcontes iniciado (${archons.length} Arcontes · Dificuldade: ${difficulty.toUpperCase()} · Ruleset: ${ruleset.toUpperCase()}).`,
     ],
+  };
+}
+
+/** Recalcula automaticamente Lands e Templos de todos (Você + Arcontes) a partir do Mapa Real */
+export function syncBoardMetricsToAgonState(state: AgonState): AgonState {
+  const activeRegions = getActiveRegionsForMatch(3, [], state.useAtlantisMap, state.useTroyMap);
+  const byLand = new Map<string, typeof activeRegions[number][]>();
+  for (const reg of activeRegions) {
+    const list = byLand.get(reg.land) ?? [];
+    list.push(reg);
+    byLand.set(reg.land, list);
+  }
+
+  const landsByOwner = new Map<string, number>();
+  const templesByOwner = new Map<string, number>();
+
+  for (const reg of activeRegions) {
+    const rs = state.regions[reg.id];
+    if (rs?.ownerPlayerId && rs.hasTemple) {
+      templesByOwner.set(rs.ownerPlayerId, (templesByOwner.get(rs.ownerPlayerId) ?? 0) + 1);
+    }
+  }
+
+  for (const [, landRegs] of byLand.entries()) {
+    if (landRegs.length === 0) continue;
+    const firstOwner = state.regions[landRegs[0]!.id]?.ownerPlayerId ?? null;
+    if (!firstOwner) continue;
+    const controlsAll = landRegs.every(
+      (r) => state.regions[r.id]?.ownerPlayerId === firstOwner,
+    );
+    if (controlsAll) {
+      landsByOwner.set(firstOwner, (landsByOwner.get(firstOwner) ?? 0) + 1);
+    }
+  }
+
+  return {
+    ...state,
+    playerLandsControlled: landsByOwner.get('human-player') ?? 0,
+    playerTemplesControlled: templesByOwner.get('human-player') ?? 0,
+    archons: state.archons.map((a) => ({
+      ...a,
+      landsControlled: landsByOwner.get(a.id) ?? 0,
+      templesControlled: templesByOwner.get(a.id) ?? 0,
+    })),
+  };
+}
+
+/** Avalia automaticamente o Alerta de Húbris com base no Mapa Real, Monumentos e Placar */
+export function evaluateAutoHubris(state: AgonState): AgonHubrisEvaluation {
+  const activeRegions = getActiveRegionsForMatch(3, [], state.useAtlantisMap, state.useTroyMap);
+  const maxLvl = state.ruleset === 'up-3.2' ? 3 : 5;
+
+  // 1. King of Kings (Monumento no nível máximo ou ativado)
+  const completedMonuments = Object.values(state.monuments).filter(
+    (m) => m.level >= maxLvl || m.activated,
+  );
+  if (completedMonuments.length > 0) {
+    const regionIds = completedMonuments.map((m) => m.regionId);
+    const names = completedMonuments
+      .map((m) => `${m.id.toUpperCase()} (${m.regionId})`)
+      .join(', ');
+    return {
+      alert: 'king-of-kings',
+      note: `King of Kings ativo em ${names}`,
+      criticalRegionIds: regionIds,
+    };
+  }
+
+  const factions = [
+    {
+      id: 'human-player',
+      name: 'Você (Herói)',
+      lands: state.playerLandsControlled,
+      temples: state.playerTemplesControlled,
+      monsters: state.playerMonstersSlain,
+    },
+    ...state.archons.map((a) => ({
+      id: a.id,
+      name: a.name,
+      lands: a.landsControlled,
+      temples: a.templesControlled,
+      monsters: a.monstersSlain,
+    })),
+  ];
+
+  // 2. Templos (>= 4 Templos — a 1 Templo da vitória!)
+  const templeThreat = [...factions]
+    .filter((f) => f.temples >= 4)
+    .sort((a, b) => b.temples - a.temples)[0];
+  if (templeThreat) {
+    const leaderTemples = activeRegions
+      .filter((r) => {
+        const rs = state.regions[r.id];
+        return rs?.ownerPlayerId === templeThreat.id && rs.hasTemple;
+      })
+      .map((r) => r.id);
+    const fallbackShrines =
+      leaderTemples.length > 0
+        ? leaderTemples
+        : activeRegions.filter((r) => r.hasShrine).map((r) => r.id);
+    return {
+      alert: 'temples',
+      note: `${templeThreat.name} tem ${templeThreat.temples}/5 Templos!`,
+      criticalRegionIds: fallbackShrines.slice(0, 4),
+    };
+  }
+
+  // 3. Lands (já tem >= 1 Land e falta 1 Região para a 2ª Land — ou já controla >= 2 Lands)
+  const byLand = new Map<LandId, typeof activeRegions[number][]>();
+  for (const reg of activeRegions) {
+    const list = byLand.get(reg.land) ?? [];
+    list.push(reg);
+    byLand.set(reg.land, list);
+  }
+
+  for (const f of factions) {
+    if (f.lands >= 2) {
+      const ownedIds = activeRegions
+        .filter((r) => state.regions[r.id]?.ownerPlayerId === f.id)
+        .map((r) => r.id)
+        .slice(0, 4);
+      return {
+        alert: 'lands',
+        note: `${f.name} controla ${f.lands} Lands!`,
+        criticalRegionIds: ownedIds,
+      };
+    }
+    if (f.lands >= 1) {
+      for (const [landId, regs] of byLand.entries()) {
+        if (regs.length < 2) continue;
+        const missing = regs.filter((r) => state.regions[r.id]?.ownerPlayerId !== f.id);
+        if (missing.length === 1) {
+          const missingReg = missing[0]!;
+          const landLabel = LAND_META[landId]?.name ?? landId;
+          return {
+            alert: 'lands',
+            note: `${f.name} a 1 Região da 2ª Land (${landLabel} → ${missingReg.name})!`,
+            criticalRegionIds: [missingReg.id],
+          };
+        }
+      }
+    }
+  }
+
+  // 4. Monstros (>= 2 Monstros abatidos — a 1 Monstro da vitória!)
+  const monsterThreat = [...factions]
+    .filter((f) => f.monsters >= 2)
+    .sort((a, b) => b.monsters - a.monsters)[0];
+  if (monsterThreat) {
+    const monsterRegions = activeRegions
+      .filter((r) => Boolean(state.regions[r.id]?.monsterId))
+      .map((r) => r.id);
+    return {
+      alert: 'monsters',
+      note: `${monsterThreat.name} abateu ${monsterThreat.monsters}/3 Monstros!`,
+      criticalRegionIds: monsterRegions.slice(0, 4),
+    };
+  }
+
+  return { alert: 'none', note: '', criticalRegionIds: [] };
+}
+
+function applyAutoHubrisIfEnabled(state: AgonState): AgonState {
+  if (!state.hubrisAutoMode) return state;
+  const ev = evaluateAutoHubris(state);
+  if (ev.alert === state.hubrisAlert && ev.note === state.hubrisRegionNote) {
+    return state;
+  }
+  const logEntry =
+    ev.alert === 'none'
+      ? 'Auto-Húbris: crise encerrada no Mapa Real (retornando às Doutrinas).'
+      : `⚠ AUTO-HÚBRIS (${ev.alert.toUpperCase()}): ${ev.note}`;
+  return {
+    ...state,
+    hubrisAlert: ev.alert,
+    hubrisRegionNote: ev.note,
+    eventLog: appendLog(state.eventLog, logEntry),
+  };
+}
+
+/** Calcula as Regiões sugeridas no Mapa Real para um Arconte (ou para a crise de Húbris ativa) */
+export function getAgonTargetHighlights(state: AgonState, archonId?: string): AgonMapHighlight {
+  if (state.hubrisAlert !== 'none') {
+    const ev = evaluateAutoHubris(state);
+    if (ev.criticalRegionIds.length > 0) {
+      return {
+        regionIds: ev.criticalRegionIds,
+        reason: `⚠ HÚBRIS (${state.hubrisAlert.toUpperCase()}): ${state.hubrisRegionNote || ev.note}`,
+        isHubris: true,
+      };
+    }
+  }
+
+  const archon =
+    (archonId ? state.archons.find((a) => a.id === archonId) : undefined) ??
+    state.archons[state.activeArchonIndex] ??
+    state.archons[0];
+  if (!archon) {
+    return { regionIds: [], reason: '', isHubris: false };
+  }
+
+  const activeRegions = getActiveRegionsForMatch(3, [], state.useAtlantisMap, state.useTroyMap);
+  const doctrine = AGON_DOCTRINES.find((d) => d.id === archon.doctrineId) ?? AGON_DOCTRINES[0]!;
+  const action = archon.lastResolvedAction;
+
+  // 1. Caçador / Mirmidão / ação Hunt → Monstros ativos ou Quests
+  if (action === 'Hunt' || doctrine.id === 'cacador' || doctrine.id === 'mirmidao') {
+    const withMonsters = activeRegions
+      .filter((r) => Boolean(state.regions[r.id]?.monsterId))
+      .map((r) => r.id);
+    if (withMonsters.length > 0) {
+      return {
+        regionIds: withMonsters.slice(0, 4),
+        reason: `${archon.name} (${doctrine.name}): caçar Monstro ativo no mapa.`,
+        isHubris: false,
+      };
+    }
+    const withQuests = activeRegions
+      .filter((r) => Boolean(state.regions[r.id]?.hasQuest))
+      .map((r) => r.id);
+    if (withQuests.length > 0) {
+      return {
+        regionIds: withQuests.slice(0, 4),
+        reason: `${archon.name} (${doctrine.name}): avançar sobre Quests ativas.`,
+        isHubris: false,
+      };
+    }
+  }
+
+  // 2. Hierofante / Oráculo / ação Build Temple → Shrines sem Templo ou Templos inimigos
+  if (action === 'Build Temple' || doctrine.id === 'hierofante' || doctrine.id === 'oraculo') {
+    const openShrines = activeRegions
+      .filter((r) => r.hasShrine && !state.regions[r.id]?.hasTemple)
+      .map((r) => r.id);
+    if (openShrines.length > 0) {
+      return {
+        regionIds: openShrines.slice(0, 4),
+        reason: `${archon.name} (${doctrine.name}): priorizar Shrines livres para construir Templos.`,
+        isHubris: false,
+      };
+    }
+  }
+
+  // 3. Arquiteto / Forjador / ação Build Monument → Regiões com Monumentos
+  if (action === 'Build Monument' || doctrine.id === 'arquiteto' || doctrine.id === 'forjador') {
+    const monumentRegs = Object.values(state.monuments)
+      .map((m) => m.regionId)
+      .filter((id) => Boolean(state.regions[id]));
+    if (monumentRegs.length > 0) {
+      return {
+        regionIds: monumentRegs.slice(0, 4),
+        reason: `${archon.name} (${doctrine.name}): disputar Regiões de Monumentos e Priests.`,
+        isHubris: false,
+      };
+    }
+  }
+
+  // 4. Talassocrata → Regiões com Porto
+  if (doctrine.id === 'talassocrata') {
+    const ports = activeRegions
+      .filter((r) => r.hasPort && state.regions[r.id]?.ownerPlayerId !== archon.id)
+      .map((r) => r.id);
+    if (ports.length > 0) {
+      return {
+        regionIds: ports.slice(0, 4),
+        reason: `${archon.name} (${doctrine.name}): dominar rotas costeiras e Portos.`,
+        isHubris: false,
+      };
+    }
+  }
+
+  // 5. Territorial (Hegemon / Espartano / Tirano / fallback): Land mais próxima de fechar ou Cidades de alta população
+  const byLand = new Map<LandId, typeof activeRegions[number][]>();
+  for (const reg of activeRegions) {
+    const list = byLand.get(reg.land) ?? [];
+    list.push(reg);
+    byLand.set(reg.land, list);
+  }
+  let bestLandMissing: string[] = [];
+  let bestLandLabel = '';
+  let bestRatio = -1;
+  for (const [landId, regs] of byLand.entries()) {
+    const ownedCount = regs.filter((r) => state.regions[r.id]?.ownerPlayerId === archon.id).length;
+    const missing = regs.filter((r) => state.regions[r.id]?.ownerPlayerId !== archon.id);
+    if (ownedCount > 0 && missing.length > 0) {
+      const ratio = ownedCount / regs.length;
+      if (ratio > bestRatio) {
+        bestRatio = ratio;
+        bestLandMissing = missing.map((r) => r.id);
+        bestLandLabel = LAND_META[landId]?.name ?? landId;
+      }
+    }
+  }
+  if (bestLandMissing.length > 0) {
+    return {
+      regionIds: bestLandMissing.slice(0, 4),
+      reason: `${archon.name} (${doctrine.name}): fechar controle completo da Land ${bestLandLabel}.`,
+      isHubris: false,
+    };
+  }
+
+  const primeCities = activeRegions
+    .filter((r) => r.hasCity && state.regions[r.id]?.ownerPlayerId !== archon.id)
+    .sort((a, b) => b.population - a.population)
+    .map((r) => r.id);
+  return {
+    regionIds: primeCities.slice(0, 4),
+    reason: `${archon.name} (${doctrine.name}): expandir sobre Cidades estratégicas (${doctrine.spatialTarget}).`,
+    isHubris: false,
   };
 }
 
@@ -798,12 +1114,31 @@ export function reduceAgonState(
     case 'SET_HUBRIS':
       return {
         ...state,
+        hubrisAutoMode: false,
         hubrisAlert: action.alert,
         hubrisRegionNote: action.note,
       };
 
-    case 'ADJUST_ARCHON_STAT':
+    case 'SET_HUBRIS_AUTO': {
+      const reenabled: AgonState = { ...state, hubrisAutoMode: true };
+      const ev = evaluateAutoHubris(reenabled);
       return {
+        ...reenabled,
+        hubrisAlert: ev.alert,
+        hubrisRegionNote: ev.note,
+      };
+    }
+
+    case 'ADJUST_PLAYER_MONSTERS': {
+      const next: AgonState = {
+        ...state,
+        playerMonstersSlain: Math.max(0, Math.min(3, state.playerMonstersSlain + action.delta)),
+      };
+      return applyAutoHubrisIfEnabled(next);
+    }
+
+    case 'ADJUST_ARCHON_STAT': {
+      const next: AgonState = {
         ...state,
         archons: state.archons.map((a) =>
           a.id === action.archonId
@@ -814,6 +1149,8 @@ export function reduceAgonState(
             : a,
         ),
       };
+      return applyAutoHubrisIfEnabled(next);
+    }
 
     case 'DRAW_ARCHON_COMBAT_CARD':
       return {
@@ -875,7 +1212,7 @@ export function reduceAgonState(
         ...action.patch,
         hoplites: Math.max(0, action.patch.hoplites ?? current.hoplites),
       };
-      return {
+      const withRegion: AgonState = {
         ...state,
         regions: {
           ...state.regions,
@@ -883,6 +1220,7 @@ export function reduceAgonState(
         },
         eventLog: appendLog(state.eventLog, `Mapa AGÔN: Região ${action.regionId} atualizada.`),
       };
+      return applyAutoHubrisIfEnabled(syncBoardMetricsToAgonState(withRegion));
     }
 
     case 'ADJUST_MONUMENT': {
@@ -890,22 +1228,32 @@ export function reduceAgonState(
       if (!mon) return state;
       const maxLvl = state.ruleset === 'up-3.2' ? 3 : 5;
       const nextLvl = Math.max(0, Math.min(maxLvl, mon.level + action.delta));
-      return {
+      const next: AgonState = {
         ...state,
         monuments: {
           ...state.monuments,
           [action.monumentId]: {
             ...mon,
             level: nextLvl,
-            activated: mon.activated || (state.ruleset === 'official' && nextLvl === 5),
+            activated: nextLvl >= maxLvl,
           },
         },
       };
+      return applyAutoHubrisIfEnabled(next);
     }
   }
 }
 
 export function evaluateAgonOutcome(state: AgonState): SoloOutcome {
+  if (state.playerLandsControlled >= 2) {
+    return { status: 'victory', reason: 'Você venceu por Warlord of Hellas (2 Lands completas no Mapa)!' };
+  }
+  if (state.playerTemplesControlled >= 5) {
+    return { status: 'victory', reason: 'Você venceu por Favored of the Gods (5 Templos no Mapa)!' };
+  }
+  if (state.playerMonstersSlain >= 3) {
+    return { status: 'victory', reason: 'Você venceu por Monster Slayer (3 Monstros abatidos)!' };
+  }
   for (const a of state.archons) {
     if (a.landsControlled >= 2) {
       return { status: 'defeat', reason: `${a.name} venceu por Warlord of Hellas (2 Lands)!` };
@@ -956,7 +1304,8 @@ export const agonArchonsPlugin: SoloModePlugin<AgonState, AgonAction, AgonSetupC
     ];
   },
 
-  getMapOverlay(): SoloMapOverlay {
-    return { regionBadges: {}, highlightedRegions: [] };
+  getMapOverlay(state): SoloMapOverlay {
+    const hl = getAgonTargetHighlights(state);
+    return { regionBadges: {}, highlightedRegions: hl.regionIds };
   },
 };
