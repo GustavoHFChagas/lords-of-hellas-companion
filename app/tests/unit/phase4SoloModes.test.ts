@@ -316,7 +316,7 @@ describe('Fase 4 — Kronos A.I. Extinction, Automa 1.1 & AGÔN (Frente 3)', () 
       ]),
     );
     const agonGuide = ALL_MODE_TEACHING_GUIDES.find((g) => g.modeId === 'agon-archons');
-    expect(agonGuide?.steps).toHaveLength(7);
+    expect(agonGuide?.steps).toHaveLength(8);
     for (const guide of ALL_MODE_TEACHING_GUIDES) {
       expect(guide.steps.length).toBeGreaterThanOrEqual(3);
       for (const step of guide.steps) {

@@ -128,6 +128,24 @@ export const ALL_MODE_TEACHING_GUIDES: readonly ModeTeachingGuide[] = [
         commonMistake:
           'Jogar sempre com os mesmos 2 Arcontes: use o botão "🎲 Sortear Combinação Aleatória" antes de cada partida para descobrir novos confrontos!',
       },
+      {
+        id: 'agon-t8',
+        stepNumber: 8,
+        title: 'Crônicas dos Arcontes (Modo Campanha de 3 ou 5 Atos)',
+        durationLabel: '2 min',
+        coreIdea:
+          'Conecte várias partidas de AGÔN numa saga persistente com Relíquias Helênicas, Sistema Nemesis e Cicatrizes permanentes no Mapa Real:',
+        tableSteps: [
+          'Abra a aba "Crônicas (Campanha)" dentro do AGÔN e escolha seu Herói, extensão (3 Atos Curta ou 5 Atos Épica), dificuldade e número de Arcontes.',
+          'Cada Ato possui um Decreto do Olimpo próprio (regra temática da partida). Clique em "Jogar Ato X no AGÔN" para criar a partida já aplicando no Mapa Real todas as Cicatrizes herdadas dos Atos anteriores.',
+          'Ao terminar o Ato, volte em "Crônicas" e registre o resultado: se você vencer, escolhe 1 de 3 Relíquias permanentes (Égide de Atena, Lança de Aquiles, Coroa de Delfos...); se um Arconte vencer, ele ASCENDE como Nemesis ganhando um Trait permanente e você recebe +1 Voto de Vingança (+1 Combat Card no próximo Ato).',
+          'Cada Ato grava 1 Cicatriz permanente no Mapa (Bastião Dourado, Santuário Consagrado, Covil de Sangue ou Pedestal Divino) e, no Ato Final, a dificuldade escala +1 degrau para decidir seu Título e Glória Final!',
+        ],
+        practicalExample:
+          'Se o Arconte Hierofante venceu o Ato I por Templos em Attica, ele retorna no Ato II como "Flagelo dos Templos" e Attica já inicia o mapa do Ato II com um Santuário Consagrado!',
+        commonMistake:
+          'Esquecer de clicar em "Reivindicar Relíquia" após registrar uma vitória — o botão do próximo Ato fica protegido até você escolher sua Relíquia permanente.',
+      },
     ],
   },
 
