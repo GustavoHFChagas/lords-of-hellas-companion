@@ -572,7 +572,7 @@ export function App() {
                   Compêndio &amp; FAQ
                 </p>
                 <p className="mt-0.5 text-xs text-stone-300">
-                  9 Heróis, 15 Monstros, 8 Monumentos &amp; Teaching
+                  Heróis, Monstros, Blessings, Artifacts, Quests &amp; Teaching
                 </p>
               </button>
             </section>
