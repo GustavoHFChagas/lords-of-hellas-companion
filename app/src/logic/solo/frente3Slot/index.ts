@@ -161,6 +161,78 @@ export const AGON_DOCTRINES: readonly AgonDoctrineSpec[] = [
       olympus: { primary: 'Build Monument', fallback: 'Prepare' },
     },
   },
+  {
+    id: 'espartano',
+    name: 'O Espartano',
+    epithet: 'Escudo de Lacônia',
+    primaryGoal: 'Guerra de Atrito → 2 Lands',
+    secondaryGoal: '3 Monstros',
+    monumentOrder: 'Athena (Leadership) > Zeus (Strength) > Hermes (Speed)',
+    spatialTarget: 'Fronteira inimiga mais forte e Esparta/Cidades — força batalhas sangrentas e fortifica constantemente.',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'March', fallback: 'Recruit' },
+      dominion: { primary: 'March', fallback: 'Prepare' },
+      glory: { primary: 'Hunt', fallback: 'Usurp' },
+      faith: { primary: 'Recruit', fallback: 'Build Temple' },
+      guile: { primary: 'March', fallback: 'Prepare' },
+      olympus: { primary: 'Build Monument', fallback: 'March' },
+    },
+  },
+  {
+    id: 'oraculo',
+    name: 'O Oráculo',
+    epithet: 'Visão de Delfos',
+    primaryGoal: '5 Templos & Domínio por Bênçãos',
+    secondaryGoal: 'King of Kings',
+    monumentOrder: 'Hermes (Speed) > Zeus (Strength) > Athena (Leadership)',
+    spatialTarget: 'Oráculo de Delfos (Phocis), Quests de Artefatos e Shrines desprotegidos via Usurp cirúrgico.',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'Usurp', fallback: 'Prepare' },
+      dominion: { primary: 'Build Temple', fallback: 'Usurp' },
+      glory: { primary: 'Prepare', fallback: 'Usurp' },
+      faith: { primary: 'Build Temple', fallback: 'Prepare' },
+      guile: { primary: 'Usurp', fallback: 'Build Temple' },
+      olympus: { primary: 'Build Monument', fallback: 'Build Temple' },
+    },
+  },
+  {
+    id: 'tirano',
+    name: 'O Tirano',
+    epithet: 'Lança de Tróia',
+    primaryGoal: 'Golpe de King of Kings / Usurpação',
+    secondaryGoal: '2 Lands',
+    monumentOrder: 'Monumento MAIS ALTO (empate: Zeus > Athena > Hermes)',
+    spatialTarget: 'Acumula cartas via Prepare, rouba Regiões enfraquecidas com Usurp e acelera Build Monument (só 2 ações!).',
+    buildMonumentMinUsed: 2,
+    sealMap: {
+      ares: { primary: 'Usurp', fallback: 'March' },
+      dominion: { primary: 'Prepare', fallback: 'Recruit' },
+      glory: { primary: 'Usurp', fallback: 'Prepare' },
+      faith: { primary: 'Build Monument', fallback: 'Build Temple' },
+      guile: { primary: 'Usurp', fallback: 'Build Monument' },
+      olympus: { primary: 'Build Monument', fallback: 'Usurp' },
+    },
+  },
+  {
+    id: 'mirmidao',
+    name: 'O Mirmidão',
+    epithet: 'Vingança de Aquiles',
+    primaryGoal: '3 Monstros + Invasão Relâmpago (2 Lands)',
+    secondaryGoal: 'King of Kings',
+    monumentOrder: 'Zeus (Strength) > Athena (Leadership) > Hermes (Speed)',
+    spatialTarget: 'Caça Monstros feridos para conquistar Glory Tokens e imediatamente usurpar/marchar na mesma Land.',
+    buildMonumentMinUsed: 3,
+    sealMap: {
+      ares: { primary: 'Hunt', fallback: 'March' },
+      dominion: { primary: 'March', fallback: 'Hunt' },
+      glory: { primary: 'Usurp', fallback: 'Hunt' },
+      faith: { primary: 'Prepare', fallback: 'Build Temple' },
+      guile: { primary: 'Hunt', fallback: 'Usurp' },
+      olympus: { primary: 'Build Monument', fallback: 'Hunt' },
+    },
+  },
 ];
 
 /** Assinaturas de 1 linha preservadas para os 9 Heróis */
@@ -505,17 +577,41 @@ function buildInitialAgonMonuments(ruleset: RulesetId): Record<string, MonumentB
   };
 }
 
+export interface AgonArchonSetupChoice {
+  readonly name: string;
+  readonly heroId: HeroId;
+  readonly doctrineId: AgonDoctrineId;
+}
+
+/** Sorteia um elenco variado de 1 a 4 Arcontes sem repetir Herói nem Doutrina */
+export function generateRandomAgonRoster(
+  archonCount: 1 | 2 | 3 | 4,
+  rng: RngPort,
+  excludedHeroId?: HeroId,
+): readonly AgonArchonSetupChoice[] {
+  const heroPool = AGON_HERO_SIGNATURES.map((h) => h.heroId).filter((id) => id !== excludedHeroId);
+  const shuffledHeroes = shufflePure(heroPool, rng);
+  const shuffledDoctrines = shufflePure(AGON_DOCTRINES, rng);
+  const roman = ['I', 'II', 'III', 'IV'] as const;
+
+  return Array.from({ length: archonCount }, (_, idx) => {
+    const heroId = shuffledHeroes[idx] ?? 'leonidas';
+    const doc = shuffledDoctrines[idx] ?? AGON_DOCTRINES[0]!;
+    return {
+      name: `Arconte ${roman[idx] ?? idx + 1} (${doc.name.replace(/^O\s+/, '')})`,
+      heroId,
+      doctrineId: doc.id,
+    };
+  });
+}
+
 export interface AgonSetupConfig {
   readonly sessionId?: string;
   readonly difficulty?: AgonDifficulty;
   readonly ruleset?: RulesetId;
   readonly useAtlantisMap?: boolean;
   readonly useTroyMap?: boolean;
-  readonly archons?: readonly {
-    readonly name: string;
-    readonly heroId: HeroId;
-    readonly doctrineId: AgonDoctrineId;
-  }[];
+  readonly archons?: readonly AgonArchonSetupChoice[];
 }
 
 export function createInitialAgonState(config: AgonSetupConfig, rng: RngPort): AgonState {

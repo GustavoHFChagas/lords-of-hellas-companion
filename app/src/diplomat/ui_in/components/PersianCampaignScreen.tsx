@@ -27,6 +27,7 @@ import {
   LohQuestIcon,
   LohTempleIcon,
 } from './HellasArtwork';
+import { ModeTeachingPanel } from './ModeTeachingPanel';
 import {
   ArrowLeft,
   BookOpen,
@@ -35,6 +36,7 @@ import {
   Download,
   Eye,
   Flag,
+  GraduationCap,
   Play,
   Redo2,
   RotateCcw,
@@ -55,7 +57,7 @@ interface PersianCampaignScreenProps {
   readonly onExitToHub: () => void;
 }
 
-type SoloTab = 'campaign' | 'battle' | 'faq';
+type SoloTab = 'campaign' | 'battle' | 'teaching' | 'faq';
 
 const SOLO_SPECIAL_ACTIONS: readonly { id: SoloSpecialActionId; label: string; note: string }[] = [
   { id: 'recruit', label: 'Recruit', note: '1H/Cidade, 2H Esparta (cor do token)' },
@@ -302,11 +304,12 @@ export function PersianCampaignScreen({
       )}
 
       {/* NAVEGAÇÃO INTERNA */}
-      <nav className="grid grid-cols-3 gap-2">
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {(
           [
             { id: 'campaign', label: 'Campanha & Xerxes', icon: LohMonumentIcon },
             { id: 'battle', label: 'Batalha Persa & Dado', icon: LohBattleIcon },
+            { id: 'teaching', label: 'Teaching', icon: GraduationCap },
             { id: 'faq', label: 'Solo FAQ (6 Regras)', icon: BookOpen },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -1163,7 +1166,14 @@ export function PersianCampaignScreen({
       )}
 
       {/* ================================================================ */}
-      {/* ABA 3: SOLO FAQ OFICIAL (v1.0)                                   */}
+      {/* ABA 3: TEACHING MODE PERSIAN INVASION                            */}
+      {/* ================================================================ */}
+      {tab === 'teaching' && (
+        <ModeTeachingPanel initialModeId="persian-invasion" allowSwitchMode={false} />
+      )}
+
+      {/* ================================================================ */}
+      {/* ABA 4: SOLO FAQ OFICIAL (v1.0)                                   */}
       {/* ================================================================ */}
       {tab === 'faq' && (
         <div className="space-y-3">

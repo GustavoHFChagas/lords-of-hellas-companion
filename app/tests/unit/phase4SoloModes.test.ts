@@ -24,9 +24,11 @@ import {
   createInitialAgonState,
   decideArchonDuelCard,
   evaluateAgonOutcome,
+  generateRandomAgonRoster,
   reduceAgonState,
   resolveArchonClash,
 } from '../../src/logic/solo/frente3Slot';
+import { ALL_MODE_TEACHING_GUIDES } from '../../src/logic/data/modeTeachingGuides';
 import { REGISTERED_SOLO_PLUGINS } from '../../src/logic/solo/pluginRegistry';
 import { createSeededRng } from '../../src/diplomat/rng_out';
 
@@ -110,9 +112,9 @@ describe('Fase 4 — Kronos A.I. Extinction, Automa 1.1 & AGÔN (Frente 3)', () 
     expect(vp.totalVp).toBe(42);
   });
 
-  it('valida AGÔN (Frente 3): 18 cartas Oráculo, 6 Doutrinas, 9 Assinaturas, Duelo c/ Leonidas & Choque de Arcontes', () => {
+  it('valida AGÔN (Frente 3): 18 cartas Oráculo, 10 Doutrinas, 9 Assinaturas, Sorteio Aleatório, Duelo c/ Leonidas & Choque de Arcontes', () => {
     expect(AGON_ORACLE_DECK).toHaveLength(18);
-    expect(AGON_DOCTRINES).toHaveLength(6);
+    expect(AGON_DOCTRINES).toHaveLength(10);
     expect(AGON_HERO_SIGNATURES).toHaveLength(9);
 
     const rng = createSeededRng(505);
@@ -187,5 +189,59 @@ describe('Fase 4 — Kronos A.I. Extinction, Automa 1.1 & AGÔN (Frente 3)', () 
     expect(afterMapEdit.regions['laconia']?.ownerPlayerId).toBe('human-player');
     expect(afterMapEdit.regions['laconia']?.hoplites).toBe(3);
     expect(afterMapEdit.regions['laconia']?.hasTemple).toBe(true);
+
+    // Sorteio aleatório de até 4 Arcontes com Heróis e Doutrinas únicos + exclusão do herói humano
+    const randomRoster = generateRandomAgonRoster(4, rng, 'leonidas');
+    expect(randomRoster).toHaveLength(4);
+    expect(new Set(randomRoster.map((a) => a.heroId)).size).toBe(4);
+    expect(new Set(randomRoster.map((a) => a.doctrineId)).size).toBe(4);
+    expect(randomRoster.some((a) => a.heroId === 'leonidas')).toBe(false);
+
+    // Partida com as 4 novas Doutrinas (Espartano, Oráculo, Tirano, Mirmidão)
+    const fourArchonsState = createInitialAgonState(
+      {
+        difficulty: 'arconte',
+        ruleset: 'up-3.2',
+        useAtlantisMap: true,
+        archons: [
+          { name: 'Arconte I (O Espartano)', heroId: 'leonidas', doctrineId: 'espartano' },
+          { name: 'Arconte II (O Oráculo)', heroId: 'perseus', doctrineId: 'oraculo' },
+          { name: 'Arconte III (O Tirano)', heroId: 'odysseus', doctrineId: 'tirano' },
+          { name: 'Arconte IV (O Mirmidão)', heroId: 'achilles', doctrineId: 'mirmidao' },
+        ],
+      },
+      rng,
+    );
+    expect(fourArchonsState.archons).toHaveLength(4);
+    const afterTiranoTurn = reduceAgonState(
+      fourArchonsState,
+      { type: 'RUN_ARCHON_TURN', archonId: 'archon-3' },
+      rng,
+    );
+    expect(afterTiranoTurn.archons[2]?.lastResolvedAction).not.toBeNull();
+  });
+
+  it('valida Teaching Mode interativo cobrindo todos os 6 modos de jogo (com destaque para AGÔN)', () => {
+    const modeIds = ALL_MODE_TEACHING_GUIDES.map((g) => g.modeId);
+    expect(ALL_MODE_TEACHING_GUIDES).toHaveLength(6);
+    expect(modeIds).toEqual(
+      expect.arrayContaining([
+        'agon-archons',
+        'competitive',
+        'competitive-up32',
+        'persian-invasion',
+        'kronos-extinction',
+        'steelheart-automa',
+      ]),
+    );
+    const agonGuide = ALL_MODE_TEACHING_GUIDES.find((g) => g.modeId === 'agon-archons');
+    expect(agonGuide?.steps).toHaveLength(7);
+    for (const guide of ALL_MODE_TEACHING_GUIDES) {
+      expect(guide.steps.length).toBeGreaterThanOrEqual(3);
+      for (const step of guide.steps) {
+        expect(step.tableSteps.length).toBeGreaterThanOrEqual(2);
+        expect(step.commonMistake.length).toBeGreaterThan(10);
+      }
+    }
   });
 });

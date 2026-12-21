@@ -4,6 +4,7 @@ import type { RulesetId } from '../../../models/ruleset';
 import type {
   AgonAction,
   AgonDifficulty,
+  AgonDoctrineId,
   AgonDuelDecisionResult,
   AgonHubrisType,
   AgonSeal,
@@ -17,14 +18,19 @@ import {
   evaluateArchonDuel,
   getAgonOutcome,
   projectAgonMapViewModel,
+  rollRandomAgonRoster,
+  type AgonArchonSetupChoice,
 } from '../../../controllers/agonController';
 import { HellasSvgMap, type MapActionHint } from './HellasSvgMap';
+import { ModeTeachingPanel } from './ModeTeachingPanel';
 import { HeroCrest, LohBattleIcon, LohHelmIcon, LohMonumentIcon } from './HellasArtwork';
 import {
   AlertOctagon,
   ArrowLeft,
   BookOpen,
+  Dices,
   Flame,
+  GraduationCap,
   Layers,
   Map as MapIcon,
   RefreshCw,
@@ -40,14 +46,21 @@ interface AgonArchonsScreenProps {
   readonly onStartFresh: (
     difficulty: AgonDifficulty,
     ruleset: RulesetId,
-    archonCount: 2 | 3,
+    archons: readonly AgonArchonSetupChoice[],
     useAtlantisMap: boolean,
     useTroyMap: boolean,
   ) => void;
   readonly onExitToHub: () => void;
 }
 
-type AgonTab = 'archons' | 'map' | 'rules';
+type AgonTab = 'archons' | 'map' | 'teaching' | 'rules';
+
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV'] as const;
+
+function buildArchonName(index: number, doctrineId: AgonDoctrineId): string {
+  const doc = AGON_DOCTRINES.find((d) => d.id === doctrineId);
+  return `Arconte ${ROMAN_NUMERALS[index] ?? index + 1} (${doc?.name ?? doctrineId})`;
+}
 
 const HUBRIS_OPTIONS: readonly { id: AgonHubrisType; label: string }[] = [
   { id: 'none', label: 'Sem Crise' },
@@ -78,9 +91,68 @@ export function AgonArchonsScreen({
   const [showNew, setShowNew] = useState(false);
   const [cfgDiff, setCfgDiff] = useState<AgonDifficulty>(state.difficulty);
   const [cfgRuleset, setCfgRuleset] = useState<RulesetId>(state.ruleset);
-  const [cfgCount, setCfgCount] = useState<2 | 3>(state.archons.length >= 3 ? 3 : 2);
+  const [cfgCount, setCfgCount] = useState<1 | 2 | 3 | 4>(() => {
+    const n = state.archons.length;
+    return n <= 1 ? 1 : n === 2 ? 2 : n === 3 ? 3 : 4;
+  });
+  const [cfgArchons, setCfgArchons] = useState<AgonArchonSetupChoice[]>(() =>
+    state.archons.map((a) => ({
+      name: a.name,
+      heroId: a.heroId,
+      doctrineId: a.doctrineId,
+    })),
+  );
   const [cfgAtlantis, setCfgAtlantis] = useState<boolean>(state.useAtlantisMap ?? false);
   const [cfgTroy, setCfgTroy] = useState<boolean>(state.useTroyMap ?? false);
+
+  const handleSelectArchonCount = (count: 1 | 2 | 3 | 4) => {
+    setCfgCount(count);
+    setCfgArchons((prev) => {
+      if (prev.length >= count) return prev.slice(0, count);
+      const next = [...prev];
+      const usedHeroes = new Set(next.map((x) => x.heroId));
+      const usedDocs = new Set(next.map((x) => x.doctrineId));
+      while (next.length < count) {
+        const idx = next.length;
+        const hero =
+          AGON_HERO_SIGNATURES.find((h) => !usedHeroes.has(h.heroId)) ??
+          AGON_HERO_SIGNATURES[idx % AGON_HERO_SIGNATURES.length]!;
+        const doc =
+          AGON_DOCTRINES.find((d) => !usedDocs.has(d.id)) ??
+          AGON_DOCTRINES[idx % AGON_DOCTRINES.length]!;
+        usedHeroes.add(hero.heroId);
+        usedDocs.add(doc.id);
+        next.push({
+          name: buildArchonName(idx, doc.id),
+          heroId: hero.heroId,
+          doctrineId: doc.id,
+        });
+      }
+      return next;
+    });
+  };
+
+  const handleRandomizeRoster = () => {
+    const rolled = rollRandomAgonRoster(cfgCount);
+    setCfgArchons([...rolled]);
+  };
+
+  const updateCfgArchon = (
+    idx: number,
+    patch: { readonly heroId?: HeroId; readonly doctrineId?: AgonDoctrineId },
+  ) => {
+    setCfgArchons((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        const nextDoctrine = patch.doctrineId ?? row.doctrineId;
+        return {
+          name: buildArchonName(i, nextDoctrine),
+          heroId: patch.heroId ?? row.heroId,
+          doctrineId: nextDoctrine,
+        };
+      }),
+    );
+  };
 
   // Estado do Duelo Tático Arconte vs Você
   const [duelArchonId, setDuelArchonId] = useState<string>(state.archons[0]?.id ?? 'archon-1');
@@ -94,6 +166,8 @@ export function AgonArchonsScreen({
   const [lastDuelDecision, setLastDuelDecision] = useState<AgonDuelDecisionResult | null>(null);
 
   // Choque de Arcontes (10s)
+  const [clashAtkId, setClashAtkId] = useState<string>(state.archons[0]?.id ?? 'archon-1');
+  const [clashDefId, setClashDefId] = useState<string>(state.archons[1]?.id ?? 'archon-2');
   const [clashAtkH, setClashAtkH] = useState(3);
   const [clashDefH, setClashDefH] = useState(3);
 
@@ -204,35 +278,53 @@ export function AgonArchonsScreen({
         </div>
       </div>
 
-      {/* Navegação interna: Arcontes & Duelos | Mapa Real | Regras & Doutrinas */}
-      <nav className="grid grid-cols-3 gap-2">
+      {/* Navegação interna: Arcontes & Duelos | Mapa Real | Teaching | Regras & 10 Doutrinas */}
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {(
           [
             { id: 'archons', label: 'Arcontes & Duelos', icon: LohHelmIcon },
             { id: 'map', label: 'Mapa Real', icon: MapIcon },
-            { id: 'rules', label: 'Regras & Doutrinas', icon: BookOpen },
+            { id: 'teaching', label: 'Teaching', icon: GraduationCap },
+            { id: 'rules', label: 'Regras & 10 Doutrinas', icon: BookOpen },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-2 font-display text-base font-bold uppercase transition ${
+            className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-2 font-display text-sm font-bold uppercase transition sm:text-base ${
               tab === id ? 'hellas-btn-gold' : 'hellas-panel text-stone-300 hover:border-[#F0CC7B]/60'
             }`}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-4 w-4 shrink-0" />
             <span>{label}</span>
           </button>
         ))}
       </nav>
 
-      {/* Painel de Nova Guerra */}
+      {/* Painel de Nova Guerra — 1 a 4 Arcontes + 10 Doutrinas + 9 Heróis + Sorteio */}
       {showNew && (
-        <section className="hellas-panel space-y-3 rounded-2xl border border-amber-400/50 p-4 text-xs">
-          <h3 className="font-display text-xl font-bold uppercase text-[#F0CC7B]">
-            Configurar Nova Partida de AGÔN
-          </h3>
+        <section className="hellas-panel space-y-4 rounded-2xl border border-amber-400/50 p-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-2xl font-bold uppercase text-[#F0CC7B]">
+                Configurar Nova Partida de AGÔN
+              </h3>
+              <p className="text-[11px] text-stone-300">
+                Combine livremente até <strong>4 Arcontes Rivais</strong> entre{' '}
+                <strong>9 Heróis</strong> e <strong>10 Doutrinas distintas</strong> (90+ arquétipos!).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRandomizeRoster}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-400/60 bg-cyan-950/50 px-3 text-xs font-bold text-cyan-100 hover:bg-cyan-900/60"
+            >
+              <Dices className="h-4 w-4" />
+              Sortear Combinação Aleatória
+            </button>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <p className="mb-1 font-bold uppercase text-stone-300">Dificuldade</p>
@@ -254,23 +346,28 @@ export function AgonArchonsScreen({
               </div>
             </div>
             <div>
-              <p className="mb-1 font-bold uppercase text-stone-300">Nº de Arcontes Rivais</p>
-              <div className="grid grid-cols-2 gap-1">
-                {([2, 3] as const).map((n) => (
+              <p className="mb-1 font-bold uppercase text-stone-300">
+                Nº de Arcontes Rivais ({cfgCount + 1} Facções)
+              </p>
+              <div className="grid grid-cols-4 gap-1">
+                {([1, 2, 3, 4] as const).map((n) => (
                   <button
                     key={n}
                     type="button"
-                    onClick={() => setCfgCount(n)}
+                    onClick={() => handleSelectArchonCount(n)}
                     className={`min-h-[36px] rounded-lg border font-bold ${
                       cfgCount === n
                         ? 'hellas-btn-gold'
                         : 'border-stone-700 bg-[#0d1014] text-stone-300'
                     }`}
                   >
-                    {n} Arcontes ({n + 1} Facções)
+                    {n}
                   </button>
                 ))}
               </div>
+              <p className="mt-1 text-[10px] text-stone-400">
+                1 = Duelo 1v1 · 2 = Clássico 3P · 3 = Guerra 4P · 4 = Épico 5P (Atlantis)
+              </p>
             </div>
             <div>
               <p className="mb-1 font-bold uppercase text-stone-300">Ruleset Base</p>
@@ -290,6 +387,77 @@ export function AgonArchonsScreen({
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          {/* Escalação Customizada por Arconte */}
+          <div className="space-y-2">
+            <p className="font-bold uppercase text-[#F0CC7B]">
+              Escalação dos Arcontes ({cfgArchons.length} rivais)
+            </p>
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {cfgArchons.map((choice, idx) => {
+                const doc = AGON_DOCTRINES.find((d) => d.id === choice.doctrineId);
+                return (
+                  <div
+                    key={`cfg-archon-${idx}`}
+                    className="rounded-xl border border-stone-700/80 bg-[#0c1015] p-3 space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <HeroCrest heroId={choice.heroId} />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-display text-lg font-bold uppercase text-white">
+                          Arconte {ROMAN_NUMERALS[idx] ?? idx + 1}
+                        </p>
+                        <p className="truncate text-[10px] text-amber-300">
+                          {doc?.epithet} · Meta: {doc?.primaryGoal}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-0.5">
+                        <span className="text-[10px] uppercase text-stone-400">Herói (9)</span>
+                        <select
+                          value={choice.heroId}
+                          onChange={(e) =>
+                            updateCfgArchon(idx, { heroId: e.target.value as HeroId })
+                          }
+                          className="min-h-[36px] w-full rounded-lg border border-stone-700 bg-[#141921] px-2 text-xs text-white"
+                        >
+                          {AGON_HERO_SIGNATURES.map((h) => (
+                            <option key={h.heroId} value={h.heroId}>
+                              {h.heroName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="space-y-0.5">
+                        <span className="text-[10px] uppercase text-stone-400">Doutrina (10)</span>
+                        <select
+                          value={choice.doctrineId}
+                          onChange={(e) =>
+                            updateCfgArchon(idx, {
+                              doctrineId: e.target.value as AgonDoctrineId,
+                            })
+                          }
+                          className="min-h-[36px] w-full rounded-lg border border-stone-700 bg-[#141921] px-2 text-xs text-white"
+                        >
+                          {AGON_DOCTRINES.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name} ({d.primaryGoal})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {doc && (
+                      <p className="text-[10px] leading-snug text-stone-400">
+                        <strong>Alvo:</strong> {doc.spatialTarget}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -315,12 +483,13 @@ export function AgonArchonsScreen({
           <button
             type="button"
             onClick={() => {
-              onStartFresh(cfgDiff, cfgRuleset, cfgCount, cfgAtlantis, cfgTroy);
+              onStartFresh(cfgDiff, cfgRuleset, cfgArchons, cfgAtlantis, cfgTroy);
               setShowNew(false);
             }}
             className="hellas-btn-gold min-h-[44px] w-full rounded-xl font-display text-lg font-bold uppercase"
           >
-            Iniciar Nova Guerra dos Arcontes
+            Iniciar Nova Guerra com {cfgArchons.length}{' '}
+            {cfgArchons.length === 1 ? 'Arconte' : 'Arcontes'}
           </button>
         </section>
       )}
@@ -646,7 +815,43 @@ export function AgonArchonsScreen({
                 {state.archons.length >= 2 && (
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1">
-                      <span className="text-stone-400">Hoplites {state.archons[0]?.name}</span>
+                      <span className="text-stone-400">Atacante</span>
+                      <select
+                        value={
+                          state.archons.some((a) => a.id === clashAtkId)
+                            ? clashAtkId
+                            : (state.archons[0]?.id ?? '')
+                        }
+                        onChange={(e) => setClashAtkId(e.target.value)}
+                        className="min-h-[38px] w-full rounded-lg border border-stone-700 bg-[#0d1014] px-2 text-white"
+                      >
+                        {state.archons.map((a) => (
+                          <option key={`atk-${a.id}`} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-stone-400">Defensor</span>
+                      <select
+                        value={
+                          state.archons.some((a) => a.id === clashDefId)
+                            ? clashDefId
+                            : (state.archons[1]?.id ?? state.archons[0]?.id ?? '')
+                        }
+                        onChange={(e) => setClashDefId(e.target.value)}
+                        className="min-h-[38px] w-full rounded-lg border border-stone-700 bg-[#0d1014] px-2 text-white"
+                      >
+                        {state.archons.map((a) => (
+                          <option key={`def-${a.id}`} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-stone-400">Hoplites Atacante</span>
                       <input
                         type="number"
                         min={1}
@@ -657,7 +862,7 @@ export function AgonArchonsScreen({
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-stone-400">Hoplites {state.archons[1]?.name}</span>
+                      <span className="text-stone-400">Hoplites Defensor</span>
                       <input
                         type="number"
                         min={1}
@@ -679,20 +884,26 @@ export function AgonArchonsScreen({
               {state.archons.length >= 2 && (
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const atk =
+                      state.archons.find((a) => a.id === clashAtkId) ?? state.archons[0]!;
+                    const def =
+                      state.archons.find((a) => a.id === clashDefId && a.id !== atk.id) ??
+                      state.archons.find((a) => a.id !== atk.id) ??
+                      state.archons[1]!;
                     act({
                       type: 'RESOLVE_ARCHON_CLASH',
-                      attackerId: state.archons[0]!.id,
-                      defenderId: state.archons[1]!.id,
+                      attackerId: atk.id,
+                      defenderId: def.id,
                       attackerHoplites: clashAtkH,
                       defenderHoplites: clashDefH,
                       defenderFortBonus: 0,
-                    })
-                  }
+                    });
+                  }}
                   className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-red-600 font-display text-lg font-bold uppercase text-white"
                 >
                   <LohHelmIcon className="h-5 w-5" />
-                  Resolver Choque ({state.archons[0]?.name} vs {state.archons[1]?.name})
+                  Resolver Choque entre Arcontes
                 </button>
               )}
             </section>
@@ -760,7 +971,14 @@ export function AgonArchonsScreen({
       )}
 
       {/* ================================================================ */}
-      {/* ABA 3: MANUAL COMPLETO DE REGRAS, 6 DOUTRINAS & 9 HERÓIS         */}
+      {/* ABA 3: TEACHING MODE INTERATIVO DO AGÔN (PASSO A PASSO + TURNO 1)*/}
+      {/* ================================================================ */}
+      {tab === 'teaching' && (
+        <ModeTeachingPanel initialModeId="agon-archons" allowSwitchMode={false} />
+      )}
+
+      {/* ================================================================ */}
+      {/* ABA 4: MANUAL COMPLETO DE REGRAS, 10 DOUTRINAS & 9 HERÓIS        */}
       {/* ================================================================ */}
       {tab === 'rules' && (
         <div className="space-y-4">
@@ -789,17 +1007,44 @@ export function AgonArchonsScreen({
             ))}
           </div>
 
-          {/* Tabela Completa: Mapa dos 6 Selos × 6 Doutrinas */}
+          {/* Catálogo Visual das 10 Doutrinas */}
           <section className="hellas-panel space-y-3 rounded-2xl p-4">
             <h3 className="font-display text-2xl font-bold uppercase text-[#F0CC7B]">
-              Mapa de Tradução dos 6 Selos de Comando (6 Doutrinas)
+              As 10 Doutrinas de Arcontes (Personalidades de I.A.)
+            </h3>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {AGON_DOCTRINES.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="rounded-xl border border-stone-800 bg-[#0d1014] p-3 text-xs"
+                >
+                  <p className="font-hud text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    {doc.epithet} · Build Monument após {doc.buildMonumentMinUsed} ações
+                  </p>
+                  <h4 className="font-display text-xl font-bold uppercase text-white">
+                    {doc.name}
+                  </h4>
+                  <p className="mt-0.5 text-[11px] font-semibold text-cyan-200">
+                    Meta: {doc.primaryGoal}
+                  </p>
+                  <p className="mt-1 text-stone-300">{doc.spatialTarget}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Tabela Completa: Mapa dos 6 Selos × 10 Doutrinas */}
+          <section className="hellas-panel space-y-3 rounded-2xl p-4">
+            <h3 className="font-display text-2xl font-bold uppercase text-[#F0CC7B]">
+              Mapa de Tradução dos 6 Selos de Comando ({AGON_DOCTRINES.length} Doutrinas)
             </h3>
             <p className="text-xs text-stone-300">
               Cada carta do <strong>Oráculo de Guerra (18 cartas)</strong> traz 1 Selo. A Doutrina
-              do Arconte traduz o Selo em <strong>Ação Principal → Ação de Reserva</strong>:
+              do Arconte traduz o Selo em <strong>Ação Principal → Ação de Reserva</strong> (role
+              horizontalmente para ver todas as 10):
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-stone-700 text-[#F0CC7B]">
                     <th className="py-2 pr-2 font-display text-base uppercase">Selo (Qtde)</th>

@@ -53,6 +53,7 @@ import {
   loadSavedAgonSession,
   persistAgonSession,
   startNewAgonSession,
+  type AgonArchonSetupChoice,
 } from '../../controllers/agonController';
 import type { ModeCatalogEntry } from '../../adapters/hubViewModel';
 import { SetupWizard } from './components/SetupWizard';
@@ -190,21 +191,10 @@ export function App() {
   const handleFreshAgon = (
     difficulty: AgonDifficulty,
     ruleset: RulesetId,
-    archonCount: 2 | 3,
+    archons: readonly AgonArchonSetupChoice[],
     useAtlantisMap: boolean,
     useTroyMap: boolean,
   ) => {
-    const archons =
-      archonCount === 3
-        ? ([
-            { name: 'Arconte I (Hegemon)', heroId: 'leonidas', doctrineId: 'hegemon' },
-            { name: 'Arconte II (Caçador)', heroId: 'heracles', doctrineId: 'cacador' },
-            { name: 'Arconte III (Hierofante)', heroId: 'helena', doctrineId: 'hierofante' },
-          ] as const)
-        : ([
-            { name: 'Arconte I (Hegemon)', heroId: 'leonidas', doctrineId: 'hegemon' },
-            { name: 'Arconte II (Caçador)', heroId: 'heracles', doctrineId: 'cacador' },
-          ] as const);
     const fresh = startNewAgonSession({
       difficulty,
       ruleset,

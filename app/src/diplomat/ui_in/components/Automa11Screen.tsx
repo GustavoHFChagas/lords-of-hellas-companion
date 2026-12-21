@@ -12,11 +12,13 @@ import {
   previewAutoma11Scores,
 } from '../../../controllers/automaController';
 import { HeroCrest, LohBattleIcon, LohHelmIcon, LohMonumentIcon } from './HellasArtwork';
+import { ModeTeachingPanel } from './ModeTeachingPanel';
 import {
   AlertTriangle,
   ArrowLeft,
   Calculator,
   Dices,
+  GraduationCap,
   RefreshCw,
   ShieldAlert,
   Trophy,
@@ -29,7 +31,7 @@ interface Automa11ScreenProps {
 }
 
 export function Automa11Screen({ state, onCommitState, onExitToHub }: Automa11ScreenProps) {
-  const [subTab, setSubTab] = useState<'planner' | 'vp'>('planner');
+  const [subTab, setSubTab] = useState<'planner' | 'vp' | 'teaching'>('planner');
   const [vpEntries, setVpEntries] = useState<AutomaVpInput[]>([
     {
       playerName: 'Você (Humano)',
@@ -92,7 +94,7 @@ export function Automa11Screen({ state, onCommitState, onExitToHub }: Automa11Sc
           </div>
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => setSubTab('planner')}
@@ -112,6 +114,16 @@ export function Automa11Screen({ state, onCommitState, onExitToHub }: Automa11Sc
           >
             <Trophy className="mr-1 inline h-3.5 w-3.5" />
             King of Kings VP
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('teaching')}
+            className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
+              subTab === 'teaching' ? 'hellas-btn-gold' : 'border border-stone-700 bg-[#0d1014] text-stone-300'
+            }`}
+          >
+            <GraduationCap className="mr-1 inline h-3.5 w-3.5" />
+            Teaching
           </button>
         </div>
       </div>
@@ -481,6 +493,10 @@ export function Automa11Screen({ state, onCommitState, onExitToHub }: Automa11Sc
             ))}
           </div>
         </section>
+      )}
+
+      {subTab === 'teaching' && (
+        <ModeTeachingPanel initialModeId="steelheart-automa" allowSwitchMode={false} />
       )}
     </div>
   );

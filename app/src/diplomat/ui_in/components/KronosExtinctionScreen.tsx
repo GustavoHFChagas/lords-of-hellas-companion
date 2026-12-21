@@ -11,9 +11,11 @@ import {
   getKronosStats,
 } from '../../../controllers/kronosController';
 import { LohMonsterIcon, LohMonumentIcon, LohTempleIcon } from './HellasArtwork';
+import { ModeTeachingPanel } from './ModeTeachingPanel';
 import {
   ArrowLeft,
   Flame,
+  GraduationCap,
   Layers,
   Link2,
   Link2Off,
@@ -41,6 +43,7 @@ export function KronosExtinctionScreen({
   onExitToHub,
 }: KronosExtinctionScreenProps) {
   const [showNewConfig, setShowNewConfig] = useState(false);
+  const [showTeaching, setShowTeaching] = useState(false);
   const [cfgDiff, setCfgDiff] = useState<KronosDifficulty>(state.difficulty);
   const [cfgHarder, setCfgHarder] = useState<boolean>(state.harderAnger);
   const [cfgPlayers, setCfgPlayers] = useState<1 | 2 | 3>(state.playerCount);
@@ -83,14 +86,28 @@ export function KronosExtinctionScreen({
               <ArrowLeft className="h-4 w-4" />
               Hub
             </button>
-            <button
-              type="button"
-              onClick={() => setShowNewConfig((v) => !v)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-red-400/60 bg-red-950/75 px-3 text-xs font-bold text-red-100 hover:bg-red-900/75"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Nova Sessão / Dificuldade
-            </button>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowTeaching((v) => !v)}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${
+                  showTeaching
+                    ? 'hellas-btn-gold'
+                    : 'border-cyan-400/60 bg-black/70 text-cyan-100 hover:border-cyan-300'
+                }`}
+              >
+                <GraduationCap className="h-3.5 w-3.5" />
+                {showTeaching ? 'Fechar Teaching' : 'Teaching (Como Jogar)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNewConfig((v) => !v)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-red-400/60 bg-red-950/75 px-3 text-xs font-bold text-red-100 hover:bg-red-900/75"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Nova Sessão / Dificuldade
+              </button>
+            </div>
           </div>
 
           <div>
@@ -108,6 +125,11 @@ export function KronosExtinctionScreen({
           </div>
         </div>
       </div>
+
+      {/* Teaching Mode Embutido — Kronos A.I. Extinction */}
+      {showTeaching && (
+        <ModeTeachingPanel initialModeId="kronos-extinction" allowSwitchMode={false} />
+      )}
 
       {/* Painel de Nova Sessão */}
       {showNewConfig && (

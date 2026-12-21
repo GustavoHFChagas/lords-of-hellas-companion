@@ -14,7 +14,8 @@ import {
   LohMonumentIcon,
   MONUMENT_THEME,
 } from './HellasArtwork';
-import { Search, GitCompare, ShieldOff, Sparkles } from 'lucide-react';
+import { ModeTeachingPanel } from './ModeTeachingPanel';
+import { Search, GitCompare, GraduationCap, ShieldOff, Sparkles } from 'lucide-react';
 
 interface Up32DiffPanelProps {
   readonly onStartUp32Match?: () => void;
@@ -32,7 +33,7 @@ const CATEGORY_TABS: readonly { id: DiffCategoryFilter; label: string }[] = [
 ];
 
 export function Up32DiffPanel({ onStartUp32Match }: Up32DiffPanelProps) {
-  const [section, setSection] = useState<'diffs' | 'gods' | 'removals'>('diffs');
+  const [section, setSection] = useState<'diffs' | 'gods' | 'removals' | 'teaching'>('diffs');
   const [category, setCategory] = useState<DiffCategoryFilter>('all');
   const [query, setQuery] = useState('');
 
@@ -78,42 +79,54 @@ export function Up32DiffPanel({ onStartUp32Match }: Up32DiffPanelProps) {
       </div>
 
       {/* Sub-abas */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <button
           type="button"
           onClick={() => setSection('diffs')}
-          className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl font-display text-base font-bold uppercase transition ${
+          className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 font-display text-sm font-bold uppercase transition sm:text-base ${
             section === 'diffs'
               ? 'border border-cyan-400 bg-cyan-500/20 text-cyan-100'
               : 'hellas-panel text-stone-300 hover:border-cyan-400/50'
           }`}
         >
-          <GitCompare className="h-4 w-4" />
+          <GitCompare className="h-4 w-4 shrink-0" />
           Diff Oficial ↔ UP 3.2
         </button>
         <button
           type="button"
           onClick={() => setSection('gods')}
-          className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl font-display text-base font-bold uppercase transition ${
+          className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 font-display text-sm font-bold uppercase transition sm:text-base ${
             section === 'gods'
               ? 'border border-amber-400 bg-amber-500/20 text-[#F0CC7B]'
               : 'hellas-panel text-stone-300 hover:border-[#F0CC7B]/50'
           }`}
         >
-          <LohMonumentIcon className="h-4 w-4" />
-          8 Deuses Ativos (Messenia)
+          <LohMonumentIcon className="h-4 w-4 shrink-0" />
+          8 Deuses Ativos
         </button>
         <button
           type="button"
           onClick={() => setSection('removals')}
-          className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl font-display text-base font-bold uppercase transition ${
+          className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 font-display text-sm font-bold uppercase transition sm:text-base ${
             section === 'removals'
               ? 'border border-rose-400 bg-rose-500/20 text-rose-200'
               : 'hellas-panel text-stone-300 hover:border-rose-400/50'
           }`}
         >
-          <ShieldOff className="h-4 w-4" />
-          Cartas Removidas &amp; Níveis
+          <ShieldOff className="h-4 w-4 shrink-0" />
+          Cartas Removidas
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('teaching')}
+          className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2 font-display text-sm font-bold uppercase transition sm:text-base ${
+            section === 'teaching'
+              ? 'hellas-btn-gold'
+              : 'hellas-panel text-stone-300 hover:border-[#F0CC7B]/50'
+          }`}
+        >
+          <GraduationCap className="h-4 w-4 shrink-0" />
+          Teaching UP 3.2
         </button>
       </div>
 
@@ -318,6 +331,11 @@ export function Up32DiffPanel({ onStartUp32Match }: Up32DiffPanelProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* SEÇÃO 4: TEACHING MODE UP 3.2 */}
+      {section === 'teaching' && (
+        <ModeTeachingPanel initialModeId="competitive-up32" allowSwitchMode={false} />
       )}
     </div>
   );
