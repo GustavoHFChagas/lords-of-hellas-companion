@@ -13,6 +13,17 @@ const basePath = resolveBasePath(process.env.VITE_BASE_PATH);
 
 export default defineConfig({
   base: basePath,
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'icons-vendor': ['lucide-react'],
+          'storage-vendor': ['idb', 'zod'],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
