@@ -24,7 +24,9 @@ import {
   createInitialAgonState,
   decideArchonDuelCard,
   evaluateAgonOutcome,
+  evaluateAutoHubris,
   generateRandomAgonRoster,
+  getAgonTargetHighlights,
   reduceAgonState,
   resolveArchonClash,
 } from '../../src/logic/solo/frente3Slot';
@@ -219,6 +221,85 @@ describe('Fase 4 — Kronos A.I. Extinction, Automa 1.1 & AGÔN (Frente 3)', () 
       rng,
     );
     expect(afterTiranoTurn.archons[2]?.lastResolvedAction).not.toBeNull();
+  });
+
+  it('valida Auto-sync Mapa ↔ Arcontes/Jogador, Auto-Húbris e Mira de Regiões Alvo no AGÔN', () => {
+    const rng = createSeededRng(707);
+    let state = createInitialAgonState({ difficulty: 'estrategos', ruleset: 'official' }, rng);
+    expect(state.hubrisAutoMode).toBe(true);
+    expect(state.hubrisAlert).toBe('none');
+
+    // Sem Húbris: destaca regiões da Doutrina do Arconte (ex.: Monstro para o Caçador)
+    state = reduceAgonState(
+      state,
+      { type: 'UPDATE_REGION', regionId: 'epirus', patch: { monsterId: 'medusa' } },
+      rng,
+    );
+    const hunterHighlights = getAgonTargetHighlights(state, 'archon-2');
+    expect(hunterHighlights.isHubris).toBe(false);
+    expect(hunterHighlights.regionIds).toContain('epirus');
+
+    // Jogador controla toda a Gray Land (argolis, laconia, crete) + 3/4 da Blue Land -> Auto-sync Lands = 1 + Auto-Húbris 'lands' destacando exatamente 'attica'!
+    for (const rid of ['argolis', 'laconia', 'crete', 'euboea', 'boeotia', 'corinthia']) {
+      state = reduceAgonState(
+        state,
+        { type: 'UPDATE_REGION', regionId: rid, patch: { ownerPlayerId: 'human-player' } },
+        rng,
+      );
+    }
+    expect(state.playerLandsControlled).toBe(1);
+    expect(state.hubrisAlert).toBe('lands');
+    const landHubris = evaluateAutoHubris(state);
+    expect(landHubris.criticalRegionIds).toEqual(['attica']);
+    const mapHubrisHl = getAgonTargetHighlights(state, 'archon-1');
+    expect(mapHubrisHl.isHubris).toBe(true);
+    expect(mapHubrisHl.regionIds).toEqual(['attica']);
+
+    // Override manual pausa o Auto-Húbris; SET_HUBRIS_AUTO reativa e recalcula
+    state = reduceAgonState(
+      state,
+      { type: 'SET_HUBRIS', alert: 'none', note: 'Sem Crise' },
+      rng,
+    );
+    expect(state.hubrisAutoMode).toBe(false);
+    expect(state.hubrisAlert).toBe('none');
+    state = reduceAgonState(state, { type: 'SET_HUBRIS_AUTO' }, rng);
+    expect(state.hubrisAutoMode).toBe(true);
+    expect(state.hubrisAlert).toBe('lands');
+
+    // Arconte 1 constrói 4 Templos -> Auto-sync archon.templesControlled = 4 e Auto-Húbris sobe para prioridade 'temples'
+    for (const rid of ['epirus', 'chalkidiki', 'acarnania', 'aetolia']) {
+      state = reduceAgonState(
+        state,
+        {
+          type: 'UPDATE_REGION',
+          regionId: rid,
+          patch: { ownerPlayerId: 'archon-1', hasTemple: true },
+        },
+        rng,
+      );
+    }
+    expect(state.archons[0]?.templesControlled).toBe(4);
+    expect(state.hubrisAlert).toBe('temples');
+
+    // Monumento no nível máximo (5 no official) -> Auto-Húbris prioridade máxima 'king-of-kings'
+    for (let i = 0; i < 4; i += 1) {
+      state = reduceAgonState(
+        state,
+        { type: 'ADJUST_MONUMENT', monumentId: 'zeus', delta: 1 },
+        rng,
+      );
+    }
+    expect(state.hubrisAlert).toBe('king-of-kings');
+    expect(evaluateAutoHubris(state).criticalRegionIds).toContain('thessaly');
+
+    // Vitória do Jogador Humano ao abater 3 Monstros
+    let monsterState = createInitialAgonState({ difficulty: 'estrategos', ruleset: 'official' }, rng);
+    monsterState = reduceAgonState(monsterState, { type: 'ADJUST_PLAYER_MONSTERS', delta: 1 }, rng);
+    monsterState = reduceAgonState(monsterState, { type: 'ADJUST_PLAYER_MONSTERS', delta: 1 }, rng);
+    expect(monsterState.hubrisAlert).toBe('monsters');
+    monsterState = reduceAgonState(monsterState, { type: 'ADJUST_PLAYER_MONSTERS', delta: 1 }, rng);
+    expect(evaluateAgonOutcome(monsterState).status).toBe('victory');
   });
 
   it('valida Teaching Mode interativo cobrindo todos os 6 modos de jogo (com destaque para AGÔN)', () => {

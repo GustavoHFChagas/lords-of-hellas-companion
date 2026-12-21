@@ -89,6 +89,18 @@ export interface AgonRulesChapter {
   readonly bullets: readonly string[];
 }
 
+export interface AgonHubrisEvaluation {
+  readonly alert: AgonHubrisType;
+  readonly note: string;
+  readonly criticalRegionIds: readonly string[];
+}
+
+export interface AgonMapHighlight {
+  readonly regionIds: readonly string[];
+  readonly reason: string;
+  readonly isHubris: boolean;
+}
+
 export interface AgonState {
   readonly sessionId: string;
   readonly difficulty: AgonDifficulty;
@@ -96,10 +108,14 @@ export interface AgonState {
   readonly useAtlantisMap: boolean;
   readonly useTroyMap: boolean;
   readonly playerColor: PlayerColor;
+  readonly playerLandsControlled: number;
+  readonly playerTemplesControlled: number;
+  readonly playerMonstersSlain: number;
   readonly roundNumber: number;
   readonly activeArchonIndex: number;
   readonly oracleDeck: readonly AgonOracleCard[];
   readonly oracleDiscard: readonly AgonOracleCard[];
+  readonly hubrisAutoMode: boolean;
   readonly hubrisAlert: AgonHubrisType;
   readonly hubrisRegionNote: string;
   readonly archons: readonly AgonArchonState[];
@@ -149,6 +165,8 @@ export type AgonAction =
   | { readonly type: 'RUN_ARCHON_TURN'; readonly archonId: string }
   | { readonly type: 'RESET_ALL_TOKENS'; readonly triggeredBy: string }
   | { readonly type: 'SET_HUBRIS'; readonly alert: AgonHubrisType; readonly note: string }
+  | { readonly type: 'SET_HUBRIS_AUTO' }
+  | { readonly type: 'ADJUST_PLAYER_MONSTERS'; readonly delta: 1 | -1 }
   | {
       readonly type: 'ADJUST_ARCHON_STAT';
       readonly archonId: string;

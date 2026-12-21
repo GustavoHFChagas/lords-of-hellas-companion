@@ -5,6 +5,8 @@ import type {
   AgonAction,
   AgonDuelDecisionInput,
   AgonDuelDecisionResult,
+  AgonHubrisEvaluation,
+  AgonMapHighlight,
   AgonState,
 } from '../models/agon';
 import type { SoloOutcome } from '../models/soloPlugin';
@@ -15,7 +17,9 @@ import {
   AGON_RULES_CHAPTERS,
   agonArchonsPlugin,
   decideArchonDuelCard,
+  evaluateAutoHubris,
   generateRandomAgonRoster,
+  getAgonTargetHighlights,
   type AgonArchonSetupChoice,
   type AgonSetupConfig,
 } from '../logic/solo/frente3Slot';
@@ -81,6 +85,10 @@ function normalizeLegacyAgonState(raw: AgonState): AgonState {
     useAtlantisMap,
     useTroyMap,
     playerColor: raw.playerColor ?? 'blue',
+    playerLandsControlled: raw.playerLandsControlled ?? 0,
+    playerTemplesControlled: raw.playerTemplesControlled ?? 0,
+    playerMonstersSlain: raw.playerMonstersSlain ?? 0,
+    hubrisAutoMode: raw.hubrisAutoMode ?? true,
     archons: raw.archons.map((a, idx) => ({
       ...a,
       color: a.color ?? ARCHON_FALLBACK_COLORS[idx] ?? 'red',
@@ -88,6 +96,17 @@ function normalizeLegacyAgonState(raw: AgonState): AgonState {
     regions,
     monuments,
   };
+}
+
+export function computeAgonTargetHighlights(
+  state: AgonState,
+  archonId?: string,
+): AgonMapHighlight {
+  return getAgonTargetHighlights(normalizeLegacyAgonState(state), archonId);
+}
+
+export function evaluateAgonAutoHubris(state: AgonState): AgonHubrisEvaluation {
+  return evaluateAutoHubris(normalizeLegacyAgonState(state));
 }
 
 export function projectAgonMapViewModel(state: AgonState): AgonMapBoardProjection {
